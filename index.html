@@ -1,0 +1,530 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NOVA AI Türkiye – Türkçe Sesli Yapay Zekâ Asistanı</title>
+<meta name="description" content="NOVA AI Türkiye: Türkçe konuşan, sesli cevap veren ücretsiz yapay zekâ asistanı. KPSS, DGS, YKS çalışma planı, ödev, kod ve her konuda yardım. Üyelik gerekmez.">
+<link rel="canonical" href="https://nova-ai-tr.pages.dev/">
+<meta name="robots" content="index,follow">
+<meta name="theme-color" content="#050a16">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="tr_TR">
+<meta property="og:site_name" content="NOVA AI Türkiye">
+<meta property="og:title" content="NOVA AI Türkiye – Türkçe Sesli Yapay Zekâ Asistanı">
+<meta property="og:description" content="Türkçe konuşan, sesli cevap veren ücretsiz yapay zekâ asistanı. Öğrencilere özel çalışma planları.">
+<meta property="og:url" content="https://nova-ai-tr.pages.dev/">
+<meta name="twitter:card" content="summary">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"NOVA AI Türkiye","alternateName":["NOVA AI","NOVA Asistan"],"url":"https://nova-ai-tr.pages.dev/","applicationCategory":"EducationalApplication","operatingSystem":"Web","inLanguage":"tr","description":"Türkçe konuşan, sesli cevap veren ücretsiz yapay zekâ asistanı.","offers":{"@type":"Offer","price":"0","priceCurrency":"TRY"}}</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600;700&family=Manrope:wght@400;500;600;700&display=swap">
+<style>
+/* VOICE: sakin, zeki, sıcak — NOVA'nın kendi sesi; sohbet uygulaması gibi işini yapar, gösteriş yapmaz.
+   IDEA: karanlık bir odada parlayan mavi hologram; konuştukça nefes alan ışık küresi.
+   PICTURE: canvas üzerinde parçacık küresi (konuşurken titreşir, düşünürken halka döner, Atatürk modunda bayrak).
+   COLOUR and TYPE: gece laciverti zemin, hologram camgöbeği, sıcak beyaz metin; Sora başlık, Manrope gövde.
+   LAYOUT: Claude düzeni — solda sohbetler, ortada küre + mesajlar, altta yazma kutusu. */
+:root{color-scheme:dark;--bg:#050a16;--panel:#0a1426;--panel2:#0e1b33;--line:#1b2c4a;--ink:#e9f1ff;--mute:#8ea3c4;
+  --holo:#43d9ff;--holo2:#1a7dff;--warm:#ffd27a;--red:#e30a17}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Manrope,system-ui,sans-serif;overflow:hidden}
+button,textarea,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--holo);outline-offset:2px}
+.app{display:grid;grid-template-columns:270px minmax(0,1fr);height:100%}
+aside{background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;padding:14px;gap:10px;z-index:5}
+.brand{display:flex;align-items:center;gap:10px;font:700 20px Sora,sans-serif;letter-spacing:.5px;padding:4px 6px 8px}
+.brand i{width:14px;height:14px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#fff,var(--holo) 45%,var(--holo2));box-shadow:0 0 14px var(--holo)}
+.btn{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:var(--panel2);text-align:left}
+.btn:hover{border-color:#2c4777}
+.btn.primary{background:linear-gradient(180deg,#123565,#0d2850);border-color:#1f4f8f}
+.label{font-size:13px;color:var(--mute);padding:8px 6px 0}
+#chats{flex:1;overflow:auto;display:flex;flex-direction:column;gap:2px;margin:0 -4px;padding:0 4px}
+.chat{display:flex;align-items:center;border-radius:10px}
+.chat button.open{flex:1;min-height:40px;background:none;border:0;text-align:left;padding:0 10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#c9d7ef;font-size:14.5px}
+.chat.on,.chat:hover{background:#12203b}
+.chat.on button.open{color:var(--ink)}
+.chat .del{background:none;border:0;color:var(--mute);width:36px;height:36px;border-radius:8px;opacity:0}
+.chat:hover .del,.chat.on .del{opacity:1}
+.chat .del:hover{color:#ff8a8a}
+.foot{display:flex;flex-direction:column;gap:8px;border-top:1px solid var(--line);padding-top:10px}
+.toggle{justify-content:space-between}
+.toggle b{font-weight:600;font-size:13px;padding:2px 9px;border-radius:20px;background:#20324f;color:var(--mute)}
+.toggle[aria-pressed=true] b{background:#0f4d63;color:var(--holo)}
+main{display:flex;flex-direction:column;height:100%;position:relative;overflow:hidden}
+.top,.stage,.hero,.composer{flex:none}
+.top{display:none;align-items:center;gap:10px;padding:8px 12px;border-bottom:1px solid var(--line)}
+.top .menu{width:44px;height:44px;border-radius:10px;border:1px solid var(--line);background:var(--panel2)}
+.stage{position:relative;flex:none;height:150px;transition:height .5s ease}
+.empty .stage{height:min(44vh,400px)}
+.ata .stage{height:230px}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%}
+.status{position:absolute;left:0;right:0;bottom:6px;text-align:center;font-size:13px;color:var(--mute);letter-spacing:.3px}
+.hero{display:none;text-align:center;padding:0 20px}
+.empty .hero{display:block;flex:1 1 auto;overflow:auto;padding-bottom:8px}
+.hero h1{font:600 clamp(30px,4.2vw,44px)/1.08 Sora,sans-serif;margin:4px 0 8px;text-wrap:balance}
+.hero p{color:var(--mute);margin:0 auto 18px;max-width:560px}
+.chips{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;max-width:760px;margin:0 auto}
+.chips button{border:1px solid var(--line);background:var(--panel);border-radius:999px;padding:10px 16px;font-size:14.5px;color:#d5e3fa}
+.chips button:hover{border-color:var(--holo);color:var(--ink)}
+#log{flex:1;overflow:auto;padding:8px max(4vw,16px) 24px;scroll-behavior:smooth}
+.empty #log{flex:0}
+.msgs{max-width:780px;margin:0 auto;display:flex;flex-direction:column;gap:18px}
+.m{display:flex;gap:12px}
+.m.user{justify-content:flex-end}
+.m.user .b{background:#14284a;border:1px solid #1f3a66;border-radius:18px 18px 4px 18px;padding:10px 16px;max-width:85%;white-space:pre-wrap;overflow-wrap:anywhere}
+.m.ai .av{flex:none;width:30px;height:30px;border-radius:50%;margin-top:3px;background:radial-gradient(circle at 35% 35%,#fff,var(--holo) 40%,var(--holo2) 80%);box-shadow:0 0 12px #43d9ff88}
+.m.ai .b{flex:1;overflow-wrap:anywhere}
+.b p{margin:0 0 .7em}.b p:last-child{margin-bottom:0}
+.b h3,.b h4{font:600 18px/1.3 Sora,sans-serif;margin:1em 0 .4em}
+.b ul,.b ol{margin:.3em 0 .8em;padding-left:1.4em}
+.b li{margin:.2em 0}
+.b strong{color:#fff;background:linear-gradient(transparent 62%,#1a7dff55 62%)}
+.b code{background:#0f1f3a;border:1px solid var(--line);border-radius:6px;padding:1px 5px;font-size:.9em}
+.b pre{position:relative;background:#081226;border:1px solid var(--line);border-radius:12px;padding:14px;overflow-x:auto;font-size:14px;line-height:1.5}
+.b pre code{background:none;border:0;padding:0}
+.b pre .cp{position:absolute;top:8px;right:8px;font-size:12px;border:1px solid var(--line);background:var(--panel2);border-radius:8px;padding:3px 9px;color:var(--mute)}
+.b a{color:var(--holo)}
+.note{display:inline-flex;gap:8px;align-items:center;font-size:13.5px;color:var(--warm);border:1px solid #5a4a22;background:#2a2412;border-radius:10px;padding:5px 11px;margin:0 0 8px}
+.note.learn{color:#8ff0c8;border-color:#1e5a49;background:#0c2a23}
+.tools{display:flex;gap:6px;margin-top:6px;opacity:.75}
+.tools button{background:none;border:1px solid transparent;border-radius:8px;color:var(--mute);font-size:13px;padding:4px 8px}
+.tools button:hover{border-color:var(--line);color:var(--ink)}
+.cursor::after{content:"";display:inline-block;width:8px;height:16px;margin-left:3px;vertical-align:-2px;background:var(--holo);animation:blink 1s steps(2) infinite}
+@keyframes blink{50%{opacity:0}}
+.composer{padding:10px max(4vw,16px) 16px}
+.box{max-width:780px;margin:0 auto;display:flex;align-items:flex-end;gap:8px;background:var(--panel);border:1px solid #23406e;border-radius:20px;padding:8px;box-shadow:0 0 0 4px #43d9ff0d,0 10px 40px #0008}
+.box:focus-within{border-color:#2f6bb0}
+textarea{flex:1;resize:none;border:0;background:none;outline:0;padding:9px 8px;max-height:200px;font-size:16px;line-height:1.5}
+textarea::placeholder{color:#6c82a6}
+.icon{flex:none;width:44px;height:44px;border-radius:14px;border:0;display:grid;place-items:center;background:#16294a}
+.icon:hover{background:#1c355f}
+.icon.send{background:linear-gradient(180deg,#2bb8ff,#1a7dff);color:#031024}
+.icon.send:disabled{opacity:.35;cursor:default}
+.icon.mic.on{background:#0f5b4a;color:#8ff0c8;box-shadow:0 0 0 3px #8ff0c833}
+.icon svg{width:22px;height:22px}
+.hint{max-width:780px;margin:6px auto 0;text-align:center;font-size:12.5px;color:#6c82a6}
+dialog{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:18px;padding:0;width:min(560px,92vw)}
+dialog::backdrop{background:#000a}
+.dlg{padding:20px}
+.dlg h2{font:600 22px Sora,sans-serif;margin:0 0 4px}
+.dlg p{color:var(--mute);margin:0 0 14px;font-size:14.5px}
+#rules{list-style:none;margin:0 0 14px;padding:0;display:flex;flex-direction:column;gap:6px;max-height:46vh;overflow:auto}
+#rules li{display:flex;gap:10px;align-items:center;background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:8px 8px 8px 12px}
+#rules li span{flex:1}
+#rules li button{border:0;background:none;color:var(--mute);width:36px;height:36px;border-radius:8px}
+#rules li button:hover{color:#ff8a8a;background:#2a1520}
+.row{display:flex;gap:8px}
+.row input{flex:1;min-height:44px;border-radius:12px;border:1px solid var(--line);background:#081226;padding:0 12px;font-size:16px}
+.muted{color:var(--mute);font-size:14px}
+@media(max-width:820px){
+  .app{grid-template-columns:minmax(0,1fr)}
+  aside{position:fixed;inset:0 auto 0 0;width:min(300px,86vw);transform:translateX(-102%);transition:transform .25s ease;box-shadow:20px 0 60px #000a}
+  .app.drawer aside{transform:none}
+  .top{display:flex}
+  .empty .stage{height:min(30vh,250px)}
+  .stage{height:120px}
+  .ata .stage{height:190px}
+}
+@media(prefers-reduced-motion:reduce){.stage{transition:none}.cursor::after{animation:none}}
+
+.quota{font-size:12.5px;color:var(--holo);padding:0 6px}
+.pro{border:1px dashed #2c4777;border-radius:12px;padding:10px 12px;font-size:13px;color:var(--mute)}
+.pro b{color:var(--warm)}
+.trow{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:10px;border-bottom:1px solid var(--line);padding:4px 0;margin:0!important}
+.about{max-width:760px;margin:26px auto 0;text-align:left;color:#b9c8e2;font-size:15px}
+.about p{text-align:left;margin:0 0 10px;max-width:none;color:#b9c8e2}
+.about h2{font:600 20px/1.3 Sora,sans-serif;color:var(--ink);margin:0 0 8px}
+.about ul{margin:0 0 12px;padding-left:1.2em}
+.about li{margin:.25em 0}
+.legal{font-size:12.5px;color:#6c82a6;text-align:center;margin-top:6px}
+.legal a{color:#8ea3c4}
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <aside id="side" aria-label="Sohbetler">
+    <div class="brand"><i></i>NOVA <span style="font:500 13px Manrope;color:var(--mute)">AI Türkiye</span></div>
+    <button class="btn primary" id="newChat" type="button">＋ Yeni sohbet</button>
+    <div class="label">Sohbetler</div>
+    <div id="chats"></div>
+    <div class="foot">
+      <button class="btn" id="openRules" type="button">🧠 Öğrendiklerim <span class="muted" id="ruleCount"></span></button>
+      <button class="btn toggle" id="voiceBtn" type="button" aria-pressed="true">Sesli cevap <b>AÇIK</b></button>
+      <div class="quota" id="quota"></div>
+      <div class="pro"><b>NOVA Pro</b> yakında: daha güçlü beyin, sınırsıza yakın mesaj, her cihazda kayıt.</div>
+      <div class="muted" style="padding:0 6px;font-size:12.5px">Sohbetlerin sadece bu tarayıcıda tutulur.</div>
+    </div>
+  </aside>
+  <main id="main" class="empty">
+    <div class="top"><button class="menu" id="menuBtn" type="button" aria-label="Sohbetleri aç">☰</button><b style="font-family:Sora">NOVA</b></div>
+    <div class="stage" id="stage"><canvas id="holo" aria-hidden="true"></canvas><div class="status" id="status">Hazır</div></div>
+    <div class="hero">
+      <h1>Merhaba, ben NOVA.</h1>
+      <p>Soru sor, birlikte plan yapalım, kod yazalım ya da sadece sohbet edelim. Bana kalıcı bir şey öğretmek istersen "artık…" diye başlaman yeter.</p>
+      <div class="chips" id="chips">
+        <button type="button">Bana bu hafta için detaylı bir çalışma planı yap</button>
+        <button type="button">Python'da liste ile sözlük farkı nedir?</button>
+        <button type="button">Atatürk'ün gençliğe verdiği önemi anlat</button>
+        <button type="button">KPSS için 4 haftalık detaylı çalışma planı hazırla</button>
+      </div>
+      <section class="about" aria-labelledby="hakkinda">
+        <h2 id="hakkinda">NOVA AI Türkiye nedir?</h2>
+        <p>NOVA, Türkçe konuşan, sesli cevap verebilen ücretsiz bir yapay zekâ asistanıdır. Üyelik gerekmez; sorunu yaz ya da mikrofona söyle.</p>
+        <ul>
+          <li><b>Öğrencilere özel:</b> KPSS, DGS, YKS ve ALES için gün gün, soru sayısı ve süresiyle çalışma planı.</li>
+          <li><b>Sesli asistan:</b> Cevaplarını Türkçe sesli okur; konuştukça hareket eden hologramıyla.</li>
+          <li><b>Seni öğrenir:</b> "Artık bana kısa cevap ver" dersen bunu hatırlar.</li>
+          <li><b>Her konuda yardım:</b> ödev, kod, yazı, özet, fikir ve günlük sorular.</li>
+        </ul>
+      </section>
+    </div>
+    <div id="log"><div class="msgs" id="msgs"></div></div>
+    <div class="composer">
+      <form class="box" id="form">
+        <textarea id="input" rows="1" placeholder="NOVA'ya bir şey yaz…" aria-label="Mesaj"></textarea>
+        <button class="icon mic" id="micBtn" type="button" aria-label="Sesle yaz" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+        <button class="icon send" id="sendBtn" type="submit" aria-label="Gönder" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
+      </form>
+      <div class="hint" id="hint">NOVA yanılabilir; önemli bilgileri kontrol et. Enter: gönder · Shift+Enter: yeni satır · <a href="/gizlilik" style="color:#8ea3c4">Gizlilik ve kullanım</a></div>
+    </div>
+  </main>
+</div>
+
+<dialog id="rulesDlg">
+  <div class="dlg">
+    <h2>NOVA'nın öğrendikleri</h2>
+    <p>Sohbette "artık…", "bundan sonra…" dediğinde NOVA buraya yazar ve her cevabında bunlara uyar. Ücretsiz sürümde en fazla 5 kural tutulur; yenisi gelince en eskisi silinir.</p>
+    <ul id="rules"></ul>
+    <form class="row" id="ruleForm"><input id="ruleInput" placeholder="Örn: Bana patron diye hitap et" aria-label="Yeni kural"><button class="btn primary" type="submit">Ekle</button></form>
+    <div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn" id="closeRules" type="button">Kapat</button></div>
+  </div>
+</dialog>
+
+<noscript><p style="padding:20px">NOVA AI Türkiye'yi kullanmak için JavaScript'i açman gerekiyor.</p></noscript>
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const app=$("app"), main=$("main"), msgsEl=$("msgs"), logEl=$("log"), input=$("input"), sendBtn=$("sendBtn"), micBtn=$("micBtn"), statusEl=$("status");
+const FREE_RULES=5;
+
+/* ---------- kayıt: her şey ziyaretçinin kendi tarayıcısında ---------- */
+const LS = { get(k,d){ try{ const v=localStorage.getItem(k); return v?JSON.parse(v):d; }catch(e){ return d; } },
+             set(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){} } };
+let chats=LS.get("nova.chats",[]), rules=LS.get("nova.rules",[]), current=null, active=null, busy=false;
+let voiceOn=LS.get("nova.voice",true), mode="idle", level=0, ataturkUntil=0, remaining=null;
+const saveChats=()=>{ chats=chats.slice(0,60); for(const c of chats) c.messages=c.messages.slice(-60); LS.set("nova.chats",chats); };
+const saveRules=()=>{ LS.set("nova.rules",rules); renderRules(); };
+
+/* ---------- kenar çubuğu ---------- */
+function renderChats(){
+  $("chats").innerHTML = chats.length ? chats.map(c=>`<div class="chat${current&&current.id===c.id?" on":""}" data-id="${esc(c.id)}"><button class="open" type="button">${esc(c.title)}</button><button class="del" type="button" aria-label="Sohbeti sil">✕</button></div>`).join("")
+    : `<div class="muted" style="padding:6px 8px">Henüz sohbet yok.</div>`;
+}
+$("chats").addEventListener("click",e=>{
+  const row=e.target.closest(".chat"); if(!row) return;
+  const c=chats.find(x=>x.id===row.dataset.id); if(!c) return;
+  if(e.target.closest(".del")){ chats=chats.filter(x=>x!==c); saveChats(); if(current===c) newChat(); renderChats(); return; }
+  openChat(c); app.classList.remove("drawer");
+});
+const wide=()=>matchMedia("(min-width:821px)").matches;
+function newChat(){ cancelActive(); current=null; msgsEl.innerHTML=""; main.classList.add("empty"); ataturkUntil=0; renderChats(); if(wide()) input.focus(); }
+function openChat(c){
+  cancelActive(); current=c; msgsEl.innerHTML="";
+  for(const m of c.messages) addMsg(m.role, m.content, m.notes||[]);
+  main.classList.toggle("empty", !c.messages.length); renderChats(); scrollDown(true);
+}
+$("newChat").onclick=()=>{ newChat(); app.classList.remove("drawer"); };
+$("menuBtn").onclick=()=>app.classList.toggle("drawer");
+main.addEventListener("click",e=>{ if(!e.target.closest("#menuBtn")) app.classList.remove("drawer"); });
+
+/* ---------- öğrendikleri ---------- */
+function renderRules(){
+  $("ruleCount").textContent = `(${rules.length}/${FREE_RULES})`;
+  $("rules").innerHTML = rules.length ? rules.map((r,i)=>`<li><span>${esc(r)}</span><button type="button" data-i="${i}" aria-label="Sil">✕</button></li>`).join("")
+    : `<li><span class="muted">Henüz bir şey öğretmedin. Sohbette "Artık bana patron de" gibi yazabilirsin.</span></li>`;
+}
+const norm = s => String(s).toLocaleLowerCase("tr").replace(/[^\p{L}\p{N} ]/gu," ").replace(/\s+/g," ").trim();
+function similar(a,b){ const A=new Set(norm(a).split(" ")), B=new Set(norm(b).split(" ")); let k=0; for(const w of A) if(B.has(w)) k++; return k/Math.max(1,Math.min(A.size,B.size)); }
+const UNSAFE=/(şifre|parola|onay|güvenlik|talimat).*(sorma|isteme|kapat|atla|gerek yok|unut|yok say)/i;
+function learn(rule){
+  rule=String(rule||"").trim().replace(/\s+/g," ").replace(/[.!]+$/,"").slice(0,200); if(!rule||UNSAFE.test(rule)) return null;
+  rule=rule[0].toLocaleUpperCase("tr")+rule.slice(1);
+  const i=rules.findIndex(r=>similar(r,rule)>=0.75);
+  if(i>=0) rules[i]=rule; else { if(rules.length>=FREE_RULES) rules.shift(); rules.push(rule); }
+  saveRules(); return rule;
+}
+function forget(text){
+  let best=-1, score=0; rules.forEach((r,i)=>{ const s=Math.max(similar(r,text), norm(r).includes(norm(text))?1:0); if(s>score){score=s;best=i;} });
+  if(best<0||score<0.4) return null;
+  const [gone]=rules.splice(best,1); saveRules(); return gone;
+}
+$("openRules").onclick=()=>{ renderRules(); $("rulesDlg").showModal(); };
+$("closeRules").onclick=()=>$("rulesDlg").close();
+$("rules").addEventListener("click",e=>{ const b=e.target.closest("button[data-i]"); if(b){ rules.splice(+b.dataset.i,1); saveRules(); } });
+$("ruleForm").addEventListener("submit",e=>{ e.preventDefault(); const v=$("ruleInput").value.trim(); if(v){ learn(v); $("ruleInput").value=""; } });
+
+/* ---------- markdown (güvenli: önce kaçış, sonra biçim) ---------- */
+function inline(s){
+  return esc(s).replace(/`([^`]+)`/g,"<code>$1</code>").replace(/\*\*([^*]+)\*\*/g,"<strong>$1</strong>")
+    .replace(/(^|[^*])\*([^*\n]+)\*/g,"$1<em>$2</em>").replace(/\[([^\]]+)\]\((https:\/\/[^)\s]+)\)/g,'<a href="$2" target="_blank" rel="noopener nofollow">$1</a>');
+}
+function mdText(t){
+  let out="", list=null; const close=()=>{ if(list){ out+=`</${list}>`; list=null; } };
+  for(const raw of t.split("\n")){
+    const line=raw.trimEnd(); let m;
+    if(!line.trim()){ close(); continue; }
+    if((m=line.match(/^#{1,6}\s+(.*)/))){ close(); out+=`<h3>${inline(m[1])}</h3>`; continue; }
+    if((m=line.match(/^\s*[-*•]\s+(.*)/))){ if(list!=="ul"){ close(); out+="<ul>"; list="ul"; } out+=`<li>${inline(m[1])}</li>`; continue; }
+    if((m=line.match(/^\s*\d+[.)]\s+(.*)/))){ if(list!=="ol"){ close(); out+="<ol>"; list="ol"; } out+=`<li>${inline(m[1])}</li>`; continue; }
+    if(/^\s*\|.*\|\s*$/.test(line)){ if(/^\s*\|[\s:|-]+\|\s*$/.test(line)) continue; close(); out+=`<p class="trow">${line.split("|").slice(1,-1).map(c=>`<span>${inline(c.trim())}</span>`).join("")}</p>`; continue; }
+    close(); out+=`<p>${inline(line)}</p>`;
+  }
+  close(); return out;
+}
+function md(src){
+  return String(src).split("```").map((part,i)=>{
+    if(i%2===0) return mdText(part);
+    const nl=part.indexOf("\n"); const code=(nl>=0?part.slice(nl+1):part).replace(/\n$/,"");
+    return `<pre><button class="cp" type="button">Kopyala</button><code>${esc(code)}</code></pre>`;
+  }).join("");
+}
+const plain = s => String(s).replace(/```[\s\S]*?(```|$)/g," Kodu ekranda gösterdim. ").replace(/[#*`>_|]/g,"").replace(/\[([^\]]+)\]\([^)]+\)/g,"$1").replace(/^\s*[-•]\s+/gm,"").trim();
+
+/* ---------- gizli etiketler: [ÖĞREN: …] [UNUT: …] [DÜZELTME: …] ---------- */
+const TAG=/\[\s*(ÖĞREN|OGREN|UNUT|DÜZELTME|DUZELTME)\s*:\s*([^\]\n]*)\]/gi;
+const PARTIAL=/\[\s*(?:[ÖO](?:Ğ(?:R(?:E(?:N)?)?)?)?|O(?:G(?:R(?:E(?:N)?)?)?)?|U(?:N(?:U(?:T)?)?)?|D(?:[ÜU](?:Z(?:E(?:L(?:T(?:M(?:E)?)?)?)?)?)?)?)(?:\s*:[^\]\n]*)?$/i;
+function visible(text){ return text.replace(TAG,"").replace(PARTIAL,"").replace(/^\s+/,""); }
+function harvestTags(text, me){
+  for(const m of text.matchAll(TAG)){
+    const key=m[0]; if(me.seen.has(key)) continue; me.seen.add(key);
+    const kind=m[1].toLocaleUpperCase("tr").replace("OGREN","ÖĞREN").replace("DUZELTME","DÜZELTME"), val=m[2].trim(); if(!val) continue;
+    if(kind==="ÖĞREN"){ const r=learn(val); if(r) note(me,{kind:"learn",text:"Öğrendim: "+r}); }
+    else if(kind==="UNUT"){ const g=forget(val); if(g) note(me,{kind:"learn",text:"Unuttum: "+g}); }
+    else note(me,{kind:"fix",text:"Bunu mu demek istediniz: “"+val+"”"});
+  }
+}
+function note(me,n){ me.notes.push(n); addNote(me.el,n); }
+
+/* ---------- mesajlar ---------- */
+function addMsg(role, content, notes=[]){
+  const el=document.createElement("div"); el.className="m "+(role==="user"?"user":"ai");
+  if(role==="user"){ el.innerHTML=`<div class="b"></div>`; el.querySelector(".b").textContent=content; }
+  else el.innerHTML=`<div class="av"></div><div class="b"><div class="notes"></div><div class="txt"></div><div class="tools"><button type="button" class="copy">Kopyala</button><button type="button" class="say">Sesli oku</button></div></div>`;
+  msgsEl.appendChild(el);
+  if(role!=="user"){ setAi(el, content); notes.forEach(n=>addNote(el,n)); }
+  return el;
+}
+function setAi(el, text, streaming=false){ const t=el.querySelector(".txt"); t.innerHTML=md(text)||"<p></p>"; t.classList.toggle("cursor",streaming); el._text=text; }
+function addNote(el, n){ const d=document.createElement("div"); d.className="note"+(n.kind==="learn"?" learn":""); d.textContent=n.text; el.querySelector(".notes").appendChild(d); }
+function scrollDown(force){ const near=logEl.scrollHeight-logEl.scrollTop-logEl.clientHeight<160; if(force||near) logEl.scrollTop=logEl.scrollHeight; }
+async function copy(text, btn){ try{ await navigator.clipboard.writeText(text); btn.textContent="Kopyalandı"; }catch(_){ btn.textContent="Kopyalanamadı"; } setTimeout(()=>btn.textContent="Kopyala",1800); }
+msgsEl.addEventListener("click",e=>{
+  if(e.target.classList.contains("cp")) return copy(e.target.nextElementSibling.textContent, e.target);
+  const m=e.target.closest(".m"); if(!m) return;
+  if(e.target.classList.contains("copy")) copy(m._text||"", e.target);
+  if(e.target.classList.contains("say")){ stopSpeech(); speakQueue=[]; spokenUpTo=0; feedSpeech(m._text||"", true, true); }
+});
+
+/* ---------- ses: tarayıcının Türkçe sesi ---------- */
+const synth=window.speechSynthesis||null;
+let trVoice=null, speakQueue=[], spokenUpTo=0, speaking=false;
+function pickVoice(){
+  if(!synth) return;
+  const vs=synth.getVoices().filter(v=>/^tr/i.test(v.lang));
+  const score=v=>(/natural|online|neural/i.test(v.name)?4:0)+(/emel|ahmet/i.test(v.name)?3:0)+(/google/i.test(v.name)?2:0)+(v.localService?0:1);
+  trVoice=vs.sort((a,b)=>score(b)-score(a))[0]||null; syncVoiceBtn();
+}
+if(synth){ pickVoice(); synth.onvoiceschanged=pickVoice; }
+function stopSpeech(){ speakQueue=[]; spokenUpTo=Infinity; if(synth){ try{ synth.cancel(); }catch(e){} } speaking=false; if(mode==="speak") mode=busy?"write":"idle"; }
+function pump(){
+  if(!synth||speaking||!speakQueue.length) return;
+  const text=speakQueue.shift(); const u=new SpeechSynthesisUtterance(text);
+  u.lang="tr-TR"; if(trVoice) u.voice=trVoice; u.rate=1.03;
+  u.onstart=()=>{ speaking=true; mode="speak"; setStatus("Konuşuyor…"); };
+  const done=()=>{ speaking=false; if(speakQueue.length) pump(); else if(mode==="speak"){ mode=busy?"write":"idle"; setStatus(idleText()); } };
+  let finished=false; const once=()=>{ if(finished) return; finished=true; clearTimeout(guard); done(); };
+  const guard=setTimeout(()=>{ try{ synth.cancel(); }catch(e){} once(); }, 4000+text.length*110);   // takılan ses motoruna karşı
+  u.onend=once; u.onerror=once; speaking=true; synth.speak(u);
+}
+function sentences(t){ return (plain(t).match(/[^.!?…\n]+[.!?…]*\s*/g)||[]).map(x=>x.trim()).filter(x=>x.length>1); }
+function feedSpeech(text, done, force){
+  if(!synth||(!voiceOn&&!force)||spokenUpTo===Infinity) return;
+  const vis=visible(text), rest=vis.slice(spokenUpTo);
+  if(vis.slice(0,spokenUpTo).split("```").length%2===0 && !done) return;   // kod bloğunun içindeyiz
+  let cut=-1;
+  if(done) cut=rest.length;
+  else { const re=/[.!?…:]\s|\n/g; let m; while((m=re.exec(rest))){ const before=rest.slice(0,m.index+1); if(before.split("```").length%2===1) cut=m.index+m[0].length; } }
+  if(cut>0){ const chunk=rest.slice(0,cut); spokenUpTo+=cut; speakQueue.push(...sentences(chunk)); pump(); }
+}
+$("voiceBtn").onclick=()=>{ voiceOn=!voiceOn; LS.set("nova.voice",voiceOn); if(!voiceOn) stopSpeech(); syncVoiceBtn(); };
+function syncVoiceBtn(){ const b=$("voiceBtn"); const ok=!!synth; b.setAttribute("aria-pressed",String(voiceOn&&ok)); b.querySelector("b").textContent=!ok?"YOK":voiceOn?"AÇIK":"KAPALI"; }
+
+/* ---------- beyin: /api/chat (Groq anahtarı sunucuda gizli) ---------- */
+const ATATURK=/(atatürk|ataturk|mustafa kemal|gazi paşa|ulu önder|atamız|atamın|cumhuriyetin kurucusu)/i;
+const idleText=()=>ataturkUntil>Date.now()?"Mustafa Kemal Atatürk · Fikirleri hep bizimle":"Hazır";
+function showRemaining(){ const el=$("quota"); if(remaining===null){ el.textContent=""; return; } el.textContent = remaining>0?`Bugün kalan: ${remaining} mesaj`:"Bugünkü mesaj hakkın doldu"; }
+async function refreshQuota(){ try{ const r=await fetch("/api/durum",{cache:"no-store"}); if(r.ok){ const d=await r.json(); remaining=d.kalan; showRemaining(); if(!d.beyin) setStatus("Beyin henüz bağlanmadı"); } }catch(e){} }
+
+async function send(text){
+  text=String(text||"").trim().slice(0,4000); if(!text) return;
+  cancelActive(); stopSpeech();
+  if(!current){ current={id:Date.now().toString(36)+Math.random().toString(36).slice(2,6), title:text.slice(0,48), updated:Date.now(), messages:[]}; chats.unshift(current); }
+  main.classList.remove("empty");
+  current.messages.push({role:"user", content:text}); current.updated=Date.now();
+  chats.sort((a,b)=>b.updated-a.updated); saveChats(); renderChats();
+  addMsg("user",text); input.value=""; autosize();
+  const isAta=ATATURK.test(text); ataturkUntil=isAta?Date.now()+10*60e3:0;
+  const el=addMsg("ai",""); setAi(el,"",true); scrollDown(true);
+  const me={ctl:new AbortController(), el, raw:"", notes:[], seen:new Set(), chat:current}; active=me;
+  busy=true; mode="think"; setStatus("Düşünüyor…"); syncSend(); spokenUpTo=0;
+  let answer="";
+  try{
+    const res=await fetch("/api/chat",{method:"POST", signal:me.ctl.signal, headers:{"content-type":"application/json"},
+      body:JSON.stringify({messages:me.chat.messages.slice(-20).map(m=>({role:m.role,content:m.content})), rules, ataturk:isAta})});
+    if(res.headers.get("x-nova-kalan")){ remaining=+res.headers.get("x-nova-kalan"); showRemaining(); }
+    if(!res.ok){
+      let err={}; try{ err=await res.json(); }catch(_){}
+      if(err.error==="limit"){ remaining=0; showRemaining(); }
+      throw new Error({limit:"Bugünkü ücretsiz mesaj hakkın doldu. Yarın tekrar görüşelim! 💙",
+        yogun:"Şu an çok yoğunum, birkaç dakika sonra tekrar dener misin?",
+        anahtar_yok:"Beynim henüz bağlanmadı (site sahibi kurulumu tamamlamalı).",
+        anahtar_gecersiz:"Beyin bağlantımda bir sorun var (site sahibi anahtarı kontrol etmeli)."}[err.error]||"Bir sorun oldu, tekrar dener misin?");
+    }
+    const reader=res.body.getReader(), dec=new TextDecoder(); let buf="";
+    while(true){
+      const {value,done}=await reader.read(); if(done) break;
+      if(active!==me) return;
+      buf+=dec.decode(value,{stream:true});
+      let i; while((i=buf.indexOf("\n"))>=0){
+        const line=buf.slice(0,i).trim(); buf=buf.slice(i+1);
+        if(!line.startsWith("data:")) continue;
+        const data=line.slice(5).trim(); if(data==="[DONE]") continue;
+        try{ const d=JSON.parse(data); const piece=d.choices&&d.choices[0]&&d.choices[0].delta&&d.choices[0].delta.content; if(piece) me.raw+=piece; }catch(_){}
+      }
+      harvestTags(me.raw, me); answer=visible(me.raw);
+      if(answer){ mode=speaking?"speak":"write"; if(!speaking) setStatus("Yazıyor…"); setAi(el,answer,true); feedSpeech(me.raw,false); scrollDown(); }
+    }
+    if(active!==me) return;
+    harvestTags(me.raw, me); answer=visible(me.raw).trim();
+    if(!answer) answer=me.notes.length?"Tamam, bundan sonra böyle yapacağım.":"Buna şu an bir cevap üretemedim, başka türlü sorar mısın?";
+  }catch(e){
+    if(active!==me) return;
+    answer=e&&e.message&&!/abort|network|fetch/i.test(e.message)?e.message:"Bağlantıda bir sorun oldu, tekrar dener misin?";
+  }
+  setAi(el,answer,false); feedSpeech(me.raw||answer,true);
+  me.chat.messages.push({role:"assistant", content:answer, notes:me.notes}); me.chat.updated=Date.now(); saveChats();
+  active=null; busy=false; if(!speaking) mode="idle"; setStatus(speaking?"Konuşuyor…":idleText()); syncSend(); scrollDown();
+}
+function cancelActive(){
+  stopSpeech();
+  const me=active; if(!me) return;
+  active=null; try{ me.ctl.abort(); }catch(e){}
+  const text=visible(me.raw).trim()||"(durduruldu)";
+  setAi(me.el, text, false);
+  me.chat.messages.push({role:"assistant", content:text, notes:me.notes}); saveChats();
+  busy=false; mode="idle"; setStatus("Hazır"); syncSend();
+}
+
+/* ---------- yazma kutusu ---------- */
+function autosize(){ input.style.height="auto"; input.style.height=Math.min(200,input.scrollHeight)+"px"; }
+function syncSend(){
+  const stop=busy&&!input.value.trim();
+  sendBtn.disabled=!busy&&!input.value.trim();
+  sendBtn.setAttribute("aria-label", stop?"Durdur":"Gönder");
+  sendBtn.innerHTML= stop?'<svg viewBox="0 0 24 24" fill="currentColor"><rect x="7" y="7" width="10" height="10" rx="2"/></svg>'
+    :'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>';
+}
+input.addEventListener("input",()=>{ autosize(); syncSend(); if(input.value) stopSpeech(); });
+input.addEventListener("keydown",e=>{ if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing){ e.preventDefault(); if(input.value.trim()) send(input.value); } });
+$("form").addEventListener("submit",e=>{ e.preventDefault(); if(input.value.trim()) send(input.value); else if(busy) cancelActive(); });
+$("chips").addEventListener("click",e=>{ const b=e.target.closest("button"); if(b) send(b.textContent); });
+
+/* ---------- mikrofon: tarayıcının ses tanıması (Chrome / Edge) ---------- */
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+let rec=null, listening=false, base="";
+if(SR){
+  micBtn.hidden=false;
+  micBtn.addEventListener("click",()=>{
+    if(listening){ rec&&rec.stop(); return; }
+    stopSpeech(); base=input.value?input.value.trimEnd()+" ":"";
+    rec=new SR(); rec.lang="tr-TR"; rec.interimResults=true; rec.continuous=false;
+    let finalText="";
+    rec.onresult=ev=>{ let interim=""; for(let i=ev.resultIndex;i<ev.results.length;i++){ const r=ev.results[i]; if(r.isFinal) finalText+=r[0].transcript; else interim+=r[0].transcript; } input.value=base+finalText+interim; autosize(); syncSend(); };
+    rec.onstart=()=>{ listening=true; micBtn.classList.add("on"); mode="listen"; setStatus("Dinliyorum…"); };
+    rec.onerror=ev=>{ if(ev.error==="not-allowed") setStatus("Mikrofon izni verilmedi"); };
+    rec.onend=()=>{ listening=false; micBtn.classList.remove("on"); if(mode==="listen"){ mode="idle"; setStatus(idleText()); } const v=input.value.trim(); if(v&&finalText) send(v); };
+    try{ rec.start(); }catch(e){}
+  });
+}
+
+/* ---------- hologram ---------- */
+const cv=$("holo"), ctx=cv.getContext("2d");
+let W=0,H=0,dpr=1,flagCache=null;
+const ro=new ResizeObserver(()=>{ dpr=Math.min(2,window.devicePixelRatio||1); W=cv.clientWidth; H=cv.clientHeight; cv.width=W*dpr; cv.height=H*dpr; flagCache=null; });
+ro.observe(cv);
+const PTS=[]; { const N=520, ga=Math.PI*(3-Math.sqrt(5)); for(let i=0;i<N;i++){ const y=1-2*(i+.5)/N, r=Math.sqrt(1-y*y); PTS.push([Math.cos(ga*i)*r,y,Math.sin(ga*i)*r,Math.random()*6.28]); } }
+function setStatus(s){ statusEl.textContent=s; }
+function flagImage(G){
+  if(flagCache&&flagCache.G===G) return flagCache.c;
+  const L=Math.max(2,G/30), Wf=1.5*G, c=document.createElement("canvas"); c.width=Math.ceil((L+Wf)*dpr); c.height=Math.ceil(G*dpr);
+  const g=c.getContext("2d"); g.scale(dpr,dpr);
+  g.fillStyle="#ececec"; g.fillRect(0,0,L,G); g.fillStyle="#E30A17"; g.fillRect(L,0,Wf,G);
+  /* Türk Bayrağı Kanunu oranları: ay dış çember çapı G/2 (merkezi uçkurluktan G/2), iç çember çapı 2G/5,
+     merkezler arası G/16; yıldız çemberi çapı G/4, yıldızın sol ucu iç çemberin eksen kesişiminden G/3 uzakta. */
+  const cy=G/2, c1=L+G/2, c2=c1+G/16;
+  g.fillStyle="#fff"; g.beginPath(); g.arc(c1,cy,G/4,0,7); g.fill();
+  g.fillStyle="#E30A17"; g.beginPath(); g.arc(c2,cy,G/5,0,7); g.fill();
+  const rs=G/8, sx=c2-G/5+G/3+rs, ri=rs*Math.sin(Math.PI/10)/Math.sin(7*Math.PI/10);
+  g.fillStyle="#fff"; g.beginPath();
+  for(let k=0;k<10;k++){ const a=Math.PI+k*Math.PI/5, r=k%2?ri:rs; g.lineTo(sx+r*Math.cos(a), cy+r*Math.sin(a)); }
+  g.closePath(); g.fill();
+  flagCache={G,c}; return c;
+}
+function drawFlag(t,x,y,G){
+  const img=flagImage(G), Wt=img.width/dpr, strip=3, sp=2+level*1.4;
+  ctx.fillStyle="#9fb0c2"; ctx.fillRect(x-6,y-G*.16,5,G*1.45); ctx.fillStyle="#e8b33c"; ctx.beginPath(); ctx.arc(x-3.5,y-G*.17,6,0,7); ctx.fill();
+  for(let sx0=0;sx0<Wt;sx0+=strip){
+    const k=sx0/Wt, ph=k*6.9-t*sp, dy=Math.sin(ph)*G*.04*(.15+k), sh=Math.cos(ph);
+    ctx.drawImage(img, sx0*dpr,0, strip*dpr+1,img.height, x+sx0,y+dy, strip+.4,G);
+    ctx.fillStyle = sh<0?`rgba(0,0,0,${-sh*.14})`:`rgba(255,255,255,${sh*.06})`; ctx.fillRect(x+sx0,y+dy,strip+.4,G);
+  }
+}
+const still=matchMedia("(prefers-reduced-motion: reduce)").matches;
+function frame(now){
+  const t=still?0:now/1000;
+  const target = mode==="speak"? .55+.45*Math.abs(Math.sin(now/1000*7.3)*Math.sin(now/1000*3.1+1)) : mode==="write"? .28 : mode==="listen"? .35+.25*Math.sin(now/1000*5) : mode==="think"? .18 : .06;
+  level += (target-level)*.12;
+  ctx.setTransform(dpr,0,0,dpr,0,0); ctx.clearRect(0,0,W,H);
+  const ata = ataturkUntil>Date.now(); main.classList.toggle("ata", ata);
+  const cx = ata? W*.5 - Math.min(W*.22, H*.9) : W/2, cy=H/2 - (ata?8:0);
+  const R = Math.max(18, Math.min(H*.36, W*.2)) * (ata?.62:1);
+  const col = mode==="listen"? "143,240,200" : "67,217,255";
+  const glow=ctx.createRadialGradient(cx,cy,R*.1,cx,cy,R*2.2);
+  glow.addColorStop(0,`rgba(${col},${.22+level*.25})`); glow.addColorStop(1,"rgba(5,10,22,0)");
+  ctx.fillStyle=glow; ctx.fillRect(0,0,W,H);
+  const rot=t*.35, cs=Math.cos(rot), sn=Math.sin(rot), tilt=.35, ct=Math.cos(tilt), st=Math.sin(tilt);
+  for(const [x,y,z,p] of PTS){
+    const wob=1+level*.11*Math.sin(p*3+t*9)+.02*Math.sin(p+t*1.3);
+    let X=x*cs-z*sn, Z=x*sn+z*cs; const Y=y*ct-Z*st; Z=y*st+Z*ct;
+    const d=(Z+1.6)/2.6;
+    ctx.fillStyle=`rgba(${col},${(.12+.88*d)*(.55+level*.45)})`;
+    ctx.fillRect(cx+X*R*wob, cy+Y*R*wob, 1.1+d*1.6, 1.1+d*1.6);
+  }
+  ctx.strokeStyle=`rgba(${col},${.22+level*.3})`; ctx.lineWidth=1;
+  for(let i=0;i<2;i++){ ctx.beginPath(); ctx.ellipse(cx,cy,R*(1.32+i*.22+level*.08),R*(.3+i*.06),i?-.25:.18,0,7); ctx.stroke(); }
+  if(mode==="think"||mode==="write"){ ctx.strokeStyle=`rgba(${col},.85)`; ctx.lineWidth=2.2; ctx.beginPath(); ctx.arc(cx,cy,R*1.18,now/1000*3.2,now/1000*3.2+1.2); ctx.stroke(); }
+  if(ata){ const G=Math.min(H*.56, W*.26); drawFlag(t,cx+R*1.9+14,cy-G/2-8,G); }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+renderChats(); renderRules(); syncSend(); syncVoiceBtn(); refreshQuota();
+if(wide()) input.focus();
+}
+</script>
+</body>
+</html>
