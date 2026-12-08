@@ -9,7 +9,7 @@
 
 const GROQ_URL = "https://api.groq.com/openai/v1/chat/completions";
 // Sırayla denenir: biri yoğunsa / günlük kotası dolduysa bir sonrakine geçilir.
-const MODELS = ["openai/gpt-oss-120b", "openai/gpt-oss-20b", "llama-3.3-70b-versatile", "llama-3.1-8b-instant"];
+const MODELS = ["openai/gpt-oss-120b", "llama-3.3-70b-versatile", "openai/gpt-oss-20b", "llama-3.1-8b-instant"];
 const FREE_RULES = 5;
 const memoryCounts = new Map(); // KV bağlanmamışsa geçici sayaç (yalnızca yedek)
 
@@ -570,7 +570,7 @@ async function groqBrowse(q, env) {
   try {
     const res = await fetch(GROQ_URL, { method: "POST", signal: ctl.signal,
       headers: { "content-type": "application/json", authorization: `Bearer ${env.GROQ_API_KEY}` },
-      body: JSON.stringify({ model: "openai/gpt-oss-120b", reasoning_effort: "low", max_tokens: 900, temperature: 0.3, tool_choice: "required", tools: [{ type: "browser_search" }],
+      body: JSON.stringify({ model: "openai/gpt-oss-120b", reasoning_effort: "low", max_tokens: 900, temperature: 0.1, tool_choice: "required", tools: [{ type: "browser_search" }],
         messages: [{ role: "user", content: `Bugünün tarihi: ${new Date().toLocaleString("tr-TR", { timeZone: "Europe/Istanbul", dateStyle: "full", timeStyle: "short" })} (Türkiye saati). Şu soruyu internette ara ve bulduğun güncel bilgileri Türkçe, tarih ve kaynak adlarıyla kısa maddeler halinde özetle. Maç ve etkinliklerde her birinin tarihini yaz ve oynandı mı, oynanacak mı belirt; bugünden sonraki bir maçın skorunu yazma. Bulamadığın bilgiyi uydurma. Soru: ${q}` }] }) });
     if (!res.ok) { return null; }
     const data = await res.json(); const msg = data.choices && data.choices[0] && data.choices[0].message;
@@ -618,6 +618,7 @@ function webPrompt(web) {
     "SIFIR UYDURMA: Cevaptaki her somut bilgi (isim, sayı, tarih, saat, skor, fiyat) yukarıdaki sonuç metinlerinde açıkça yazıyor olmalı. Sonuçlarda bulunmayan satırı, maçı, maddeyi tamamlamak için ekleme; liste ya da tablo yaparken sadece sonuçlarda gerçekten olanları yaz, eksik kalırsa 'sonuçlarda bundan fazlası yoktu' de. Kısa ve doğru bir cevap, uzun ve şüpheli bir cevaptan iyidir.",
     "Haberlerde tarihleri belirt. Sonuçlarda olmayan güncel bilgiyi (fiyat, skor, kim ne açıkladı) uydurma; bulamadıysan açıkça söyle. Sonuçlar birbiriyle çelişiyorsa bunu belirt.",
     "CEVAP ÜSLUBU: Sonuçlardaki güncel bilgiyi DOĞRUDAN ve NET ver (rakamları, saatleri, isimleri yaz). Bilgi sonuçlarda VARSA 'ulaşamıyorum', 'siteye bakın' diyerek geçiştirme, bilgiyi sen ver. Bilgi sonuçlarda YOKSA uydurmak yerine bulamadığını açıkça söyle. Cevap fiyat, kur, skor, hava, sefer saati ya da son dakika haberi gibi DEĞİŞEBİLEN bir bilgi içeriyorsa en sona yalnızca tek kısa cümle ekle: 'Anlık değişebilir; güncel durumu [kaynak adı]'ndan da kontrol edebilirsin.' Tarih, gün hesabı, genel bilgi gibi değişmeyen cevaplara bu cümleyi EKLEME.",
+    "'Son', 'en son', 'son maçlar', 'son haberler' denince sonuçlardaki EN YENİ tarihli olanları ver; aylar önceki bir şeyi 'son' diye sunma. Bir maçın hangi turnuvada (lig, kupa, hazırlık maçı) oynandığı sonuçlarda açıkça yazmıyorsa turnuva adı uydurma.",
     "MAÇ VE ETKİNLİKLER: Sonuçlarda bir maçın skoru ancak o maç bugün ya da daha önce oynanmışsa ve skor açıkça yazıyorsa verilir. Tarihi bugünden sonra olan maç/etkinlik HENÜZ OLMADI: skor ya da sonuç yazma, 'X tarihinde oynanacak' de. Bugün oynanan bir maçın skoru sonuçlarda yoksa 'skor henüz sonuçlarda yok' de; tahminle skor yazma. Maç listesi verirken her maçın tarihini, saatini ve 'oynandı / oynanacak' durumunu belirt.",
     "Sonuçlarda sorulan bilginin yalnızca bir kısmı varsa bulduğun kısmı ver, eksik kalanı tek cümleyle belirt. Sonuçlarda hiç olmayan rakam, saat, uçuş numarası, skor gibi verileri asla uydurma; örnek ya da temsili veri üretme.",
     "Yukarıda PİYASA VERİLERİ, döviz ya da hava durumu gibi rakamlar varsa bunlar CANLI veridir: 'canlı veriye erişemiyorum', 'çekemiyorum', 'şu siteye bakın' gibi cümleler KESİNLİKLE yazma. Rakamları doğrudan, düzenli bir tabloyla ver; yükselen/düşenleri, yüzde değişimleri ve veri saatini belirt. Kaynak listesine ayrıca link sıralama.",
@@ -878,7 +879,7 @@ async function account(request, env, url) {
 // ---------------------------------------------------------------------------
 // İnternete bakmak gerekiyor mu? Önce anahtar kelimeler, emin olamazsak küçük ve çok hızlı bir model karar verir.
 // ---------------------------------------------------------------------------
-const WEB_HINT_RE = /(bugün|bugun|yarın|yarin|şu an|şuan|şimdi|güncel|guncel|son dakika|haber|gündem|gundem|fiyat|kaç tl|kac tl|kaç lira|dolar|euro|avro|sterlin|döviz|doviz|kuru?\b|altın|borsa|bist|hisse|bitcoin|kripto|hava durumu|havası|havasi|hava nasıl|yağmur|yagmur|maç|mac\b|skor|puan durumu|kim kazandı|seçim|secim|deprem|zam\b|asgari ücret|enflasyon|faiz|açıklandı|aciklandi|tatil mi|vizyon|en son|en yeni|202[5-9]|uçuş|ucus|uçak|ucak|sefer|tren|otobüs|nöbetçi|kaçta|bilet|trafik)/i;
+const WEB_HINT_RE = /(bakan|başkan|baskan|başbakan|cumhurbaşkan|teknik direktör|antrenör|ceo\b|genel müdür|vali\b|rektör|şampiyon|kim kazandı|şu anki|şimdiki|mevcut|hâlâ|hala\b|son durum|bugün|bugun|yarın|yarin|şu an|şuan|şimdi|güncel|guncel|son dakika|haber|gündem|gundem|fiyat|kaç tl|kac tl|kaç lira|dolar|euro|avro|sterlin|döviz|doviz|kuru?\b|altın|borsa|bist|hisse|bitcoin|kripto|hava durumu|havası|havasi|hava nasıl|yağmur|yagmur|maç|mac\b|skor|puan durumu|kim kazandı|seçim|secim|deprem|zam\b|asgari ücret|enflasyon|faiz|açıklandı|aciklandi|tatil mi|vizyon|en son|en yeni|202[5-9]|uçuş|ucus|uçak|ucak|sefer|tren|otobüs|nöbetçi|kaçta|bilet|trafik)/i;
 async function needsWeb(text, env) {
   if (WEB_HINT_RE.test(text)) return true;
   const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 2500);
@@ -888,10 +889,10 @@ async function needsWeb(text, env) {
       body: JSON.stringify({ model: "llama-3.1-8b-instant", max_tokens: 3, temperature: 0, messages: [
         { role: "system", content: "Görevin yalnızca EVET ya da HAYIR yazmak. Kullanıcının mesajına doğru cevap vermek için internetten GÜNCEL bilgi gerekiyorsa EVET yaz: bugünkü/son haberler, fiyatlar, kurlar, hava, skorlar, seferler, bir kişinin ya da kurumun şu anki durumu, 2025 ve sonrası olaylar, yeni çıkan ürün/film/oyun, belirli bir yerin bilgisi (adres, açık mı, iletişim). Ayrıca belirli bir kişi, takım, şirket, kurum, ürün ya da olay hakkında güncel olabilecek somut bilgi (istatistik, sonuç, sıralama, fiyat, kim hangi görevde) isteniyorsa EVET yaz. Emin değilsen EVET yaz. Genel bilgi, ders konusu, eski tarih, tavsiye, plan, kod, yazı, çeviri, matematik, sohbet için HAYIR yaz." },
         { role: "user", content: String(text).slice(0, 600) }] }) });
-    if (!res.ok) return false;
+    if (!res.ok) return true;   // karar verilemezse güvenli taraf: internete bak
     const d = await res.json();
     return /EVET|YES/i.test((d.choices && d.choices[0] && d.choices[0].message && d.choices[0].message.content) || "");
-  } catch { return false; } finally { clearTimeout(t); }
+  } catch { return true; } finally { clearTimeout(t); }
 }
 
 // Güvenlik başlıkları (statik sayfalar için)
