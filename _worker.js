@@ -235,11 +235,14 @@ async function chat(request, env, url) {
 
   // İnternet: sayfa "web" isterse güncel bilgiyi önce biz toplarız, sonra modele kaynaklarıyla veririz.
   let web = null;
-  if (body.web === "auto") body.web = await needsWeb(messages[messages.length - 1].content, env);
+  // Devam soruları ("peki bu partinin başkanı kim?") önceki soruyla birlikte değerlendirilir
+  const lastUser = String(messages[messages.length - 1].content || "");
+  const prevUser = [...messages].reverse().filter(m => m.role === "user")[1];
+  const followUp = prevUser && (lastUser.split(/\s+/).length < 7 || /^(peki|ya |bu |o |onun|bunun|şu |şunun|ayrıca|bir de)/i.test(lastUser.trim()) || /\b(bu|o|onun|bunun|bunların|onların|orası|oranın|orada|burada|aynı)\b/i.test(lastUser));
+  const ctxQ = (followUp ? String(prevUser.content).slice(0, 160) + " " : "") + lastUser;
+  if (body.web === "auto") body.web = await needsWeb(lastUser, env) || (followUp && await needsWeb(ctxQ, env));
   if (body.web === true) {
-    const lastUser = messages[messages.length - 1].content;
-    const prevUser = [...messages].reverse().filter(m => m.role === "user")[1];
-    const q = (lastUser.split(/\s+/).length < 4 && prevUser ? prevUser.content.slice(0, 120) + " " : "") + lastUser;
+    const q = ctxQ;
     try { web = await webContext(q.slice(0, 300), env); } catch { web = null; }
   }
   const sys = systemPrompt(rules, ataturk, TEACH_RE.test(String(messages[messages.length - 1].content || ""))) + (web ? "\n\n" + webPrompt(web) : "");
@@ -776,6 +779,7 @@ function webPrompt(web) {
     "CEVAP ÜSLUBU: Sonuçlardaki güncel bilgiyi DOĞRUDAN ve NET ver (rakamları, saatleri, isimleri yaz). Cevabı SEN ver: kullanıcıyı ASLA 'şu siteye bakın', 'resmi siteyi ziyaret edin', 'kontrol edebilirsiniz' diye başka yere yönlendirme; kaynak numaraları zaten gösteriliyor. Kaynakların altındaki 'sayfadan' metinleri sayfaların içinden okunmuş gerçek içeriktir; cevabı önce oralarda ara. Bilgi sonuçlarda YOKSA uydurma; sadece 'bunu bulamadım' de ve bulabildiğin en yakın bilgiyi ver.",
     "'Son', 'en son', 'son maçlar', 'son haberler' denince sonuçlardaki EN YENİ tarihli olanları ver; aylar önceki bir şeyi 'son' diye sunma. Bir maçın hangi turnuvada (lig, kupa, hazırlık maçı) oynandığı sonuçlarda açıkça yazmıyorsa turnuva adı uydurma.",
     "İSİM KURALI (çok önemli): Kullanıcı belirli bir parti, kurum, şirket, kişi ya da ürün adı sorduysa YALNIZCA o isimle ilgili bilgi ver. Sonuçlarda adı BENZEYEN başka bir parti/kurum/kişi varsa onu sorulan şeymiş gibi ANLATMA (ör. 'Anadolu ve Cumhuriyet Partisi' sorulduysa 'Anadolu Birliği Partisi'ni ya da 'Cumhuriyetçi Türk Partisi'ni anlatma). Sorulan ad sonuçlarda ufak yazım farkıyla (ör. 've' olmadan, ek ya da harf farkıyla) geçiyorsa bu AYNI kurumdur: 'bulamadım' DEME, doğrudan bilgiyi ver ve gerekirse 'resmi kayıtta adı … olarak geçiyor' diye belirt. Sorulan ad sonuçlarda hiç geçmiyorsa 'Bu isimle ilgili bilgi bulamadım' de; uygunsa 'Şunu mu demek istediniz: …?' diye sor. Az bilinen bir kurum hakkında sonuçlarda tek bir haber bile varsa o bilgiyi ver; 'bilinmiyor' diye geçiştirme. RESMİ SİYASİ PARTİ KAYDI varsa cevaba onunla başla (ad, kısaltma, kuruluş tarihi, genel başkan, adres, üye sayısı) ve haberlerde o partiyle ilgili ne varsa ekle; aynı kısaltmayı kullanan yabancı kurumları (ör. başka ülkelerdeki ACP'ler) ancak sonda tek cümleyle an. Kendi iç notlarını, kural adlarını ya da köşeli parantezli açıklamaları ASLA cevaba yazma.",
+    "ÖNCEKİ CEVAPLAR: Bu sohbette daha önce verdiğin bir bilgi bu sonuçlarla çelişiyorsa önceki cevabına güvenme; sonuçlara göre düzelt ve 'önceki cevabımda hata vardı, doğrusu şu' diye açıkça belirt. Devam sorularında (ör. 'peki başkanı kim?') kullanıcının önceki mesajda neyi sorduğunu dikkate al.",
     "MAÇ VE ETKİNLİKLER: Sonuçlarda bir maçın skoru ancak o maç bugün ya da daha önce oynanmışsa ve skor açıkça yazıyorsa verilir. Tarihi bugünden sonra olan maç/etkinlik HENÜZ OLMADI: skor ya da sonuç yazma, 'X tarihinde oynanacak' de. Bugün oynanan bir maçın skoru sonuçlarda yoksa 'skor henüz sonuçlarda yok' de; tahminle skor yazma. Maç listesi verirken her maçın tarihini, saatini ve 'oynandı / oynanacak' durumunu belirt.",
     "Sonuçlarda sorulan bilginin yalnızca bir kısmı varsa bulduğun kısmı ver, eksik kalanı tek cümleyle belirt. Sonuçlarda hiç olmayan rakam, saat, uçuş numarası, skor gibi verileri asla uydurma; örnek ya da temsili veri üretme.",
     "Yukarıda PİYASA VERİLERİ, döviz ya da hava durumu gibi rakamlar varsa bunlar CANLI veridir: 'canlı veriye erişemiyorum', 'çekemiyorum', 'şu siteye bakın' gibi cümleler KESİNLİKLE yazma. Rakamları doğrudan, düzenli bir tabloyla ver; yükselen/düşenleri, yüzde değişimleri ve veri saatini belirt. Kaynak listesine ayrıca link sıralama.",
