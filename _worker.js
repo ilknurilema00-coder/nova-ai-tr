@@ -495,6 +495,7 @@ async function ensureSchema(db) {
     db.prepare("CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, user_id TEXT NOT NULL, expires INTEGER NOT NULL)"),
     db.prepare("CREATE TABLE IF NOT EXISTS chats (user_id TEXT NOT NULL, id TEXT NOT NULL, title TEXT, updated INTEGER, data TEXT, PRIMARY KEY (user_id, id))"),
     db.prepare("CREATE TABLE IF NOT EXISTS notes (user_id TEXT NOT NULL, id TEXT NOT NULL, title TEXT, updated INTEGER, data TEXT, PRIMARY KEY (user_id, id))"),
+    db.prepare("CREATE TABLE IF NOT EXISTS codes (user_id TEXT NOT NULL, id TEXT NOT NULL, title TEXT, lang TEXT, updated INTEGER, data TEXT, PRIMARY KEY (user_id, id))"),
     db.prepare("CREATE TABLE IF NOT EXISTS userdata (user_id TEXT NOT NULL, key TEXT NOT NULL, value TEXT, updated INTEGER, PRIMARY KEY (user_id, key))"),
   ]);
   try { await db.prepare("ALTER TABLE users ADD COLUMN recovery TEXT").run(); } catch {} // sütun zaten varsa sorun değil
@@ -669,6 +670,27 @@ async function account(request, env, url) {
     await db.prepare("DELETE FROM notes WHERE user_id = ? AND id = ?").bind(user.id, String(url.searchParams.get("id") || "")).run();
     return json({ ok: true });
   }
+  // ---- kod alanı ----
+  if (action === "kodlar" && request.method === "GET") {
+    const r = await db.prepare("SELECT id, title, lang, updated, data FROM codes WHERE user_id = ? ORDER BY updated DESC LIMIT 200").bind(user.id).all();
+    return json({ kodlar: (r.results || []).map(c => { let d = {}; try { d = JSON.parse(c.data); } catch {} return { id: c.id, title: c.title, lang: c.lang, updated: c.updated, code: String(d.code || ""), stdin: String(d.stdin || "") }; }) });
+  }
+  if (action === "kod" && request.method === "PUT") {
+    const id = String(body.id || "");
+    if (!/^[a-z0-9]{4,40}$/i.test(id)) return json({ error: "istek" }, 400);
+    const lang = ["python", "javascript", "html", "sql"].includes(body.lang) ? body.lang : "python";
+    const data = JSON.stringify({ code: String(body.code || ""), stdin: String(body.stdin || "").slice(0, 5000) });
+    if (data.length > 300000) return json({ error: "cok_buyuk" }, 413);
+    const count = await db.prepare("SELECT COUNT(*) AS n FROM codes WHERE user_id = ? AND id != ?").bind(user.id, id).first();
+    if (count && count.n >= 200) return json({ error: "cok_fazla" }, 409);
+    await db.prepare("INSERT INTO codes (user_id, id, title, lang, updated, data) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(user_id, id) DO UPDATE SET title = excluded.title, lang = excluded.lang, updated = excluded.updated, data = excluded.data")
+      .bind(user.id, id, String(body.title || "Kod").slice(0, 80), lang, Number(body.updated) || Date.now(), data).run();
+    return json({ ok: true });
+  }
+  if (action === "kod" && request.method === "DELETE") {
+    await db.prepare("DELETE FROM codes WHERE user_id = ? AND id = ?").bind(user.id, String(url.searchParams.get("id") || "")).run();
+    return json({ ok: true });
+  }
   if (action === "veri" && request.method === "PUT") {
     const key = String(body.anahtar || "");
     if (!["rules", "plans", "planCur", "voice", "web"].includes(key)) return json({ error: "istek" }, 400);
@@ -698,7 +720,7 @@ async function account(request, env, url) {
   if (action === "sil" && request.method === "POST") {
     const u = await db.prepare("SELECT pass, salt FROM users WHERE id = ?").bind(user.id).first();
     if (!safeEqual(await hashPassword(String(body.sifre || ""), u.salt), u.pass)) { await noteFailure(env, request); return json({ error: "yanlis" }, 401); }
-    await db.batch(["chats", "notes", "userdata", "sessions"].map(t => db.prepare(`DELETE FROM ${t} WHERE user_id = ?`).bind(user.id))
+    await db.batch(["chats", "notes", "codes", "userdata", "sessions"].map(t => db.prepare(`DELETE FROM ${t} WHERE user_id = ?`).bind(user.id))
       .concat(db.prepare("DELETE FROM users WHERE id = ?").bind(user.id)));
     return json({ ok: true }, 200, { "set-cookie": sessionCookie("", 0) });
   }

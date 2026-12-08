@@ -7,6 +7,7 @@ Türkçe konuşan, sesli cevap veren ücretsiz yapay zekâ asistanı — **https
 - 🌐 İnternet erişimi: Google Haberler, Vikipedi, TCMB kurları, Open-Meteo hava durumu, gerekirse Groq web araması — kaynaklarıyla
 - 📚 Çalışma planı (KPSS, DGS, YKS…): gün gün görevler, ilerleme takibi, odak sayacı, yazdırma
 - 📒 Not defteri: defterler, sayfa sayfa notlar; klavye, tablet kalemi (basınç duyarlı, avuç reddi), fosforlu kalem, silgi, geri al, çizgili/kareli/noktalı kâğıt, PNG indirme, "NOVA'ya sor" ile özetletme
+- 💻 Kod alanı: Python (Pyodide), JavaScript, HTML/CSS canlı önizleme, SQL (SQLite) — tarayıcıda çalışır; input() desteği, Türkçe hata ipuçları, "Hatayı NOVA'ya sor", örnek kodlar, dosya indirme, hesapla eşitleme
 - 👤 Hesaplar: e-posta ya da kullanıcı adı + şifre, kurtarma kodu ile "Şifremi unuttum", sohbetler her cihazda
 - 🧠 Kalıcı öğrenme ("artık bana … de"), yazım düzeltme, Atatürk modu (Türk Bayrağı Kanunu ölçüleri)
 - 📲 Uygulama olarak yüklenebilir (PWA), 💬 geri bildirim formu
@@ -22,7 +23,7 @@ Türkçe konuşan, sesli cevap veren ücretsiz yapay zekâ asistanı — **https
 
 ## Cloudflare Pages ayarları
 - **Gizli değişken:** `GROQ_API_KEY`
-- **Bağlamalar:** `NOVA_DB` → D1 veritabanı `nova-db` (hesaplar, sohbetler, not defterleri, sayaçlar, geri bildirim — tablolar kendiliğinden kurulur), `NOVA_KV` → KV `nova-sayac` (yedek sayaç)
+- **Bağlamalar:** `NOVA_DB` → D1 veritabanı `nova-db` (hesaplar, sohbetler, not defterleri, kod dosyaları, sayaçlar, geri bildirim — tablolar kendiliğinden kurulur), `NOVA_KV` → KV `nova-sayac` (yedek sayaç)
 - **İsteğe bağlı:** `DAILY_LIMIT` (misafir, varsayılan 20), `USER_DAILY_LIMIT` (hesaplı, varsayılan 40)
 
 ## Geri bildirimleri okumak
