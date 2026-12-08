@@ -40,7 +40,11 @@ export default {
         return json({ error: "sunucu", detay: String(err && err.message || err).slice(0, 200) }, 500);
       }
     }
-    return env.ASSETS.fetch(request);
+    if (url.pathname === "/api/geri-bildirim") {
+      try { return await feedback(request, env, url); } catch (err) { return json({ error: "sunucu" }, 500); }
+    }
+    if (url.pathname.startsWith("/api/")) return json({ error: "bulunamadi" }, 404);
+    return secure(await env.ASSETS.fetch(request));
   },
 };
 
@@ -60,14 +64,38 @@ function visitorKey(request) {
   return `rl:${today()}:${ip}`;
 }
 
+// Sayaçlar: D1 varsa orada (günde 100 bin ücretsiz yazma), yoksa KV, o da yoksa bellek.
+// Sayaç hatası hiçbir zaman sohbeti bozmaz.
+let countersReady = false;
+async function countersTable(db) {
+  if (countersReady) return;
+  await db.prepare("CREATE TABLE IF NOT EXISTS counters (key TEXT PRIMARY KEY, n INTEGER NOT NULL, expires INTEGER NOT NULL)").run();
+  countersReady = true;
+}
 async function getCount(env, key) {
-  if (env.NOVA_KV) return parseInt((await env.NOVA_KV.get(key)) || "0", 10) || 0;
+  try {
+    if (env.NOVA_DB) {
+      await countersTable(env.NOVA_DB);
+      const r = await env.NOVA_DB.prepare("SELECT n FROM counters WHERE key = ? AND expires > ?").bind(key, Date.now()).first();
+      return r ? r.n : 0;
+    }
+    if (env.NOVA_KV) return parseInt((await env.NOVA_KV.get(key)) || "0", 10) || 0;
+  } catch {}
   return memoryCounts.get(key) || 0;
 }
 
 async function setCount(env, key, value) {
-  if (env.NOVA_KV) return env.NOVA_KV.put(key, String(value), { expirationTtl: 60 * 60 * 48 });
   memoryCounts.set(key, value);
+  try {
+    if (env.NOVA_DB) {
+      await countersTable(env.NOVA_DB);
+      await env.NOVA_DB.prepare("INSERT INTO counters (key, n, expires) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET n = excluded.n, expires = excluded.expires")
+        .bind(key, value, Date.now() + 48 * 3600e3).run();
+      if (Math.random() < 0.02) await env.NOVA_DB.prepare("DELETE FROM counters WHERE expires < ?").bind(Date.now()).run(); // eski sayaçları temizle
+      return;
+    }
+    if (env.NOVA_KV) await env.NOVA_KV.put(key, String(value), { expirationTtl: 60 * 60 * 48 });
+  } catch {}
 }
 
 // Giriş yapmış kullanıcının hakkı hesabına, misafirin hakkı IP'sine sayılır.
@@ -158,7 +186,8 @@ async function chat(request, env, url) {
 
   // İnternet: sayfa "web" isterse güncel bilgiyi önce biz toplarız, sonra modele kaynaklarıyla veririz.
   let web = null;
-  if (body.web) {
+  if (body.web === "auto") body.web = await needsWeb(messages[messages.length - 1].content, env);
+  if (body.web === true) {
     const lastUser = messages[messages.length - 1].content;
     const prevUser = [...messages].reverse().filter(m => m.role === "user")[1];
     const q = (lastUser.split(/\s+/).length < 4 && prevUser ? prevUser.content.slice(0, 120) + " " : "") + lastUser;
@@ -505,16 +534,9 @@ function normLogin(raw) {
   return /^[a-z0-9çğıöşü._-]{3,24}$/.test(v) ? { login: v, email: false } : null;
 }
 
-async function tooManyFailures(env, request) {
-  if (!env.NOVA_KV) return false;
-  const k = `lf:${today()}:${request.headers.get("cf-connecting-ip") || "yerel"}`;
-  return parseInt((await env.NOVA_KV.get(k)) || "0", 10) >= 30;
-}
-async function noteFailure(env, request) {
-  if (!env.NOVA_KV) return;
-  const k = `lf:${today()}:${request.headers.get("cf-connecting-ip") || "yerel"}`;
-  await env.NOVA_KV.put(k, String(parseInt((await env.NOVA_KV.get(k)) || "0", 10) + 1), { expirationTtl: 60 * 60 * 26 });
-}
+const failKey = request => `lf:${today()}:${request.headers.get("cf-connecting-ip") || "yerel"}`;
+async function tooManyFailures(env, request) { return (await getCount(env, failKey(request))) >= 30; }
+async function noteFailure(env, request) { const k = failKey(request); await setCount(env, k, (await getCount(env, k)) + 1); }
 
 // Kurtarma kodu: NOVA-XXXX-XXXX-XXXX-XXXX (karışan harfler yok). Sunucuda yalnızca özeti saklanır.
 const REC_ALPHA = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -660,4 +682,56 @@ async function account(request, env, url) {
     return json({ ok: true }, 200, { "set-cookie": sessionCookie("", 0) });
   }
   return json({ error: "bulunamadi" }, 404);
+}
+
+// ---------------------------------------------------------------------------
+// İnternete bakmak gerekiyor mu? Önce anahtar kelimeler, emin olamazsak küçük ve çok hızlı bir model karar verir.
+// ---------------------------------------------------------------------------
+const WEB_HINT_RE = /(bugün|bugun|yarın|yarin|şu an|şuan|şimdi|güncel|guncel|son dakika|haber|gündem|gundem|fiyat|kaç tl|kac tl|kaç lira|dolar|euro|avro|sterlin|döviz|doviz|kuru?\b|altın|borsa|bist|hisse|bitcoin|kripto|hava durumu|havası|havasi|hava nasıl|yağmur|yagmur|maç|mac\b|skor|puan durumu|kim kazandı|seçim|secim|deprem|zam\b|asgari ücret|enflasyon|faiz|açıklandı|aciklandi|tatil mi|vizyon|en son|en yeni|202[5-9]|uçuş|ucus|uçak|ucak|sefer|tren|otobüs|nöbetçi|kaçta|bilet|trafik)/i;
+async function needsWeb(text, env) {
+  if (WEB_HINT_RE.test(text)) return true;
+  const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 2500);
+  try {
+    const res = await fetch(GROQ_URL, { method: "POST", signal: ctl.signal,
+      headers: { "content-type": "application/json", authorization: `Bearer ${env.GROQ_API_KEY}` },
+      body: JSON.stringify({ model: "llama-3.1-8b-instant", max_tokens: 3, temperature: 0, messages: [
+        { role: "system", content: "Görevin yalnızca EVET ya da HAYIR yazmak. Kullanıcının mesajına doğru cevap vermek için internetten GÜNCEL bilgi gerekiyorsa EVET yaz: bugünkü/son haberler, fiyatlar, kurlar, hava, skorlar, seferler, bir kişinin ya da kurumun şu anki durumu, 2025 ve sonrası olaylar, yeni çıkan ürün/film/oyun, belirli bir yerin bilgisi (adres, açık mı, iletişim). Genel bilgi, ders konusu, tarih, tavsiye, plan, kod, yazı, çeviri, matematik, sohbet için HAYIR yaz." },
+        { role: "user", content: String(text).slice(0, 600) }] }) });
+    if (!res.ok) return false;
+    const d = await res.json();
+    return /EVET|YES/i.test((d.choices && d.choices[0] && d.choices[0].message && d.choices[0].message.content) || "");
+  } catch { return false; } finally { clearTimeout(t); }
+}
+
+// Güvenlik başlıkları (statik sayfalar için)
+function secure(res) {
+  const r = new Response(res.body, res);
+  r.headers.set("x-content-type-options", "nosniff");
+  r.headers.set("referrer-policy", "strict-origin-when-cross-origin");
+  r.headers.set("x-frame-options", "SAMEORIGIN");
+  r.headers.set("permissions-policy", "camera=(), geolocation=(), microphone=(self), payment=()");
+  r.headers.set("strict-transport-security", "max-age=31536000");
+  return r;
+}
+
+// ---------------------------------------------------------------------------
+// GERİ BİLDİRİM: ziyaretçilerin mesajları D1'deki "feedback" tablosuna yazılır.
+// Okumak için: Cloudflare → D1 → nova-db → Konsol → SELECT * FROM feedback ORDER BY created DESC;
+// ---------------------------------------------------------------------------
+async function feedback(request, env, url) {
+  if (request.method !== "POST") return json({ error: "method" }, 405);
+  if (!sameOrigin(request, url)) return json({ error: "izin" }, 403);
+  if (!env.NOVA_DB) return json({ error: "db_yok" }, 503);
+  let b = {}; try { b = await request.json(); } catch {}
+  const msg = clean(b.mesaj, 2000).trim();
+  if (msg.length < 3) return json({ error: "bos" }, 400);
+  const k = `fb:${today()}:${request.headers.get("cf-connecting-ip") || "yerel"}`;
+  const n = await getCount(env, k);
+  if (n >= 5) return json({ error: "limit" }, 429);
+  await setCount(env, k, n + 1);
+  await env.NOVA_DB.prepare("CREATE TABLE IF NOT EXISTS feedback (id INTEGER PRIMARY KEY AUTOINCREMENT, created INTEGER, kind TEXT, message TEXT, contact TEXT, user_login TEXT, page TEXT)").run();
+  const user = await currentUser(request, env).catch(() => null);
+  await env.NOVA_DB.prepare("INSERT INTO feedback (created, kind, message, contact, user_login, page) VALUES (?, ?, ?, ?, ?, ?)")
+    .bind(Date.now(), ["oneri", "hata", "kvkk", "diger"].includes(b.tur) ? b.tur : "diger", msg, clean(b.iletisim, 200), user ? user.login : null, clean(b.sayfa, 100)).run();
+  return json({ ok: true });
 }

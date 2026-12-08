@@ -20,7 +20,11 @@
 <meta property="og:title" content="NOVA AI Türkiye – Türkçe Sesli Yapay Zekâ Asistanı">
 <meta property="og:description" content="Türkçe konuşan, sesli cevap veren ücretsiz yapay zekâ asistanı. Öğrencilere özel çalışma planları.">
 <meta property="og:url" content="https://nova-ai-tr.pages.dev/">
-<meta name="twitter:card" content="summary">
+<meta property="og:image" content="https://nova-ai-tr.pages.dev/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://nova-ai-tr.pages.dev/og.png">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"NOVA AI Türkiye","alternateName":["NOVA AI","NOVA Asistan"],"url":"https://nova-ai-tr.pages.dev/","applicationCategory":"EducationalApplication","operatingSystem":"Web","inLanguage":"tr","description":"Türkçe konuşan, sesli cevap veren ücretsiz yapay zekâ asistanı.","offers":{"@type":"Offer","price":"0","priceCurrency":"TRY"}}</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600;700&family=Manrope:wght@400;500;600;700&display=swap">
@@ -157,6 +161,7 @@ dialog::backdrop{background:#000a}
 .btn.on{border-color:var(--holo);background:#0f2a4a}
 .search{min-height:40px;border-radius:10px;border:1px solid var(--line);background:#081226;padding:0 12px;font-size:15px;width:100%}
 .chat .dl{background:none;border:0;color:var(--mute);width:32px;height:36px;border-radius:8px;opacity:.55}
+.af select,.af textarea{min-height:46px;border-radius:12px;border:1px solid var(--line);background:#081226;padding:10px 12px;font-size:16px;color:var(--ink);font-family:inherit}
 #installHow ol{margin:0;padding-left:1.3em}#installHow li{margin:.45em 0;color:#c9d7ef}#installHow h3{font:600 16px Sora,sans-serif;margin:14px 0 4px;color:var(--holo)}
 .chat:hover .dl,.chat.on .dl{opacity:1}
 .chat .dl:hover{color:var(--holo)}
@@ -313,6 +318,7 @@ dialog::backdrop{background:#000a}
       <button class="btn" id="openRules" type="button">🧠 Öğrendiklerim <span class="muted" id="ruleCount"></span></button>
       <button class="btn toggle" id="voiceBtn" type="button" aria-pressed="true">Sesli cevap <b>AÇIK</b></button>
       <button class="btn" id="installBtn" type="button">📲 Uygulamayı indir</button>
+      <button class="btn" id="fbBtn" type="button">💬 Geri bildirim gönder</button>
       <div class="quota" id="quota"></div>
       <div class="pro"><b>NOVA Pro</b> yakında: daha güçlü beyin, sınırsıza yakın mesaj, her cihazda kayıt.</div>
       <div class="muted" id="storeNote" style="padding:0 6px;font-size:12.5px">Sohbetlerin sadece bu tarayıcıda tutulur.</div>
@@ -350,7 +356,7 @@ dialog::backdrop{background:#000a}
         <button class="icon mic" id="micBtn" type="button" aria-label="Sesle yaz" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
         <button class="icon send" id="sendBtn" type="submit" aria-label="Gönder" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
       </form>
-      <div class="hint" id="hint">NOVA yanılabilir; önemli bilgileri kontrol et. Enter: gönder · Shift+Enter: yeni satır · <a href="/gizlilik" style="color:#8ea3c4">Gizlilik ve kullanım</a></div>
+      <div class="hint" id="hint">NOVA yanılabilir; önemli bilgileri kontrol et. Enter: gönder · Shift+Enter: yeni satır · <a href="/gizlilik" style="color:#8ea3c4">Gizlilik ve kullanım</a> · <a href="#" id="fbLink" style="color:#8ea3c4">Geri bildirim</a></div>
     </div>
   </main>
   <section class="planner" id="planner" hidden aria-label="Çalışma planı">
@@ -419,6 +425,17 @@ dialog::backdrop{background:#000a}
     <div id="acctDlgFields"></div>
     <div class="err" id="acctErr" role="alert"></div>
     <div class="row" style="justify-content:flex-end"><button class="btn" id="acctCancel" type="button">Vazgeç</button><button class="btn primary" id="acctOk" type="submit">Tamam</button></div>
+  </form>
+</dialog>
+<dialog id="fbDlg">
+  <form class="dlg af" id="fbForm">
+    <h2>💬 Geri bildirim</h2>
+    <p>Bir hata mı buldun, bir önerin mi var? Yaz, doğrudan NOVA ekibine ulaşsın. Kişisel verilerinle ilgili taleplerini (KVKK) de buradan iletebilirsin.</p>
+    <label>Konu<select id="fbType"><option value="oneri">💡 Öneri</option><option value="hata">🐞 Hata bildirimi</option><option value="kvkk">🔒 Kişisel veri (KVKK) talebi</option><option value="diger">✉️ Diğer</option></select></label>
+    <label>Mesajın<textarea id="fbMsg" maxlength="2000" rows="5" required placeholder="Neyi beğendin, neyi değiştirelim, ne çalışmadı?"></textarea></label>
+    <label>Sana nasıl ulaşalım? <span class="muted" style="font-weight:400">(isteğe bağlı: e-posta ya da telefon)</span><input type="text" id="fbContact" maxlength="200"></label>
+    <div class="err" id="fbErr" role="alert"></div>
+    <div class="row" style="justify-content:flex-end"><button class="btn" type="button" id="fbCancel">Vazgeç</button><button class="btn primary" type="submit" id="fbSend">Gönder</button></div>
   </form>
 </dialog>
 <dialog id="rulesDlg">
@@ -537,7 +554,8 @@ $("ruleForm").addEventListener("submit",e=>{ e.preventDefault(); const v=$("rule
 /* ---------- markdown (güvenli: önce kaçış, sonra biçim) ---------- */
 function inline(s){
   return esc(s).replace(/`([^`]+)`/g,"<code>$1</code>").replace(/\*\*([^*]+)\*\*/g,"<strong>$1</strong>")
-    .replace(/(^|[^*])\*([^*\n]+)\*/g,"$1<em>$2</em>").replace(/\[([^\]]+)\]\((https:\/\/[^)\s]+)\)/g,'<a href="$2" target="_blank" rel="noopener nofollow">$1</a>');
+    .replace(/(^|[^*])\*([^*\n]+)\*/g,"$1<em>$2</em>").replace(/\[([^\]]+)\]\((https:\/\/[^)\s]+)\)/g,'<a href="$2" target="_blank" rel="noopener nofollow">$1</a>')
+    .replace(/(^|[\s(])(https:\/\/[^\s<)"]+[^\s<)".,;:!?])/g,'$1<a href="$2" target="_blank" rel="noopener nofollow">$2</a>');
 }
 function mdText(t){
   let out="", list=null; const close=()=>{ if(list){ out+=`</${list}>`; list=null; } };
@@ -594,7 +612,8 @@ function addMsg(role, content, notes=[], idx=-1, sources=null){
 function setAi(el, text, streaming=false){
   const t=el.querySelector(".txt"), src=(el._sources||[]).filter(s=>/^https:\/\//.test(s.url||""));
   let html=md(text)||"<p></p>";
-  if(src.length) html=html.replace(/\[(\d{1,2})\]/g,(m,n)=>{ const s=src[+n-1]; return s?`<a class="cite" href="${esc(s.url)}" target="_blank" rel="noopener nofollow" title="${esc(s.title)}">${+n}</a>`:m; });
+  // [1] gibi kaynak numaralarını tıklanabilir yap (kod bloklarının içine dokunmadan)
+  if(src.length) html=html.split(/(<pre[\s\S]*?<\/pre>|<code>[\s\S]*?<\/code>)/).map((part,i)=>i%2?part:part.replace(/\[(\d{1,2})\]/g,(m,n)=>{ const s=src[+n-1]; return s?`<a class="cite" href="${esc(s.url)}" target="_blank" rel="noopener nofollow" title="${esc(s.title)}">${+n}</a>`:m; })).join("");
   t.innerHTML=html; t.classList.toggle("cursor",streaming); el._text=text;
   let box=el.querySelector(".srcs");
   if(src.length&&!streaming){
@@ -684,8 +703,9 @@ async function send(text){
   const isAta=ATATURK.test(text); ataturkUntil=isAta?Date.now()+10*60e3:0;
   const el=addMsg("ai","",[],current.messages.length); setAi(el,"",true); scrollDown(true);
   const me={ctl:new AbortController(), el, raw:"", notes:[], seen:new Set(), chat:current}; active=me;
-  const useWeb=webMode==="on"||(webMode==="auto"&&(WEB_RE.test(text)||!NO_WEB_RE.test(text.trim())));
-  busy=true; mode="think"; setStatus(useWeb?"🌐 İnternette arıyor…":"Düşünüyor…"); syncSend(); spokenUpTo=0;
+  // Her zaman: hep internete bak. Otomatik: belli ise biz karar veririz, emin değilsek sunucu hızlıca karar verir.
+  const useWeb=webMode==="on"||WEB_RE.test(text)?true:NO_WEB_RE.test(text.trim())?false:"auto";
+  busy=true; mode="think"; setStatus(useWeb===true?"🌐 İnternette arıyor…":"Düşünüyor…"); syncSend(); spokenUpTo=0;
   let answer="";
   try{
     const res=await fetch("/api/chat",{method:"POST", signal:me.ctl.signal, headers:{"content-type":"application/json"},
@@ -1159,6 +1179,23 @@ $("aDel").onclick=()=>acctDialog("🗑️ Hesabımı sil","Hesabın, tüm sohbet
   });
 window.addEventListener("pagehide",()=>{ if(account) flushChats(); });
 renderAccount();
+
+/* ---------- geri bildirim ---------- */
+function openFeedback(e){ if(e) e.preventDefault(); app.classList.remove("drawer"); $("fbErr").textContent=""; $("fbErr").className="err"; $("fbDlg").showModal(); setTimeout(()=>$("fbMsg").focus(),50); }
+$("fbLink").onclick=openFeedback; $("fbBtn").onclick=openFeedback;
+$("fbCancel").onclick=()=>$("fbDlg").close();
+$("fbForm").onsubmit=async e=>{
+  e.preventDefault(); const err=$("fbErr");
+  if($("fbMsg").value.trim().length<3){ err.textContent="Biraz daha yazar mısın?"; return; }
+  $("fbSend").disabled=true;
+  try{
+    const r=await fetch("/api/geri-bildirim",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({tur:$("fbType").value,mesaj:$("fbMsg").value,iletisim:$("fbContact").value,sayfa:location.pathname+location.hash})});
+    const d=await r.json().catch(()=>({}));
+    if(!r.ok){ err.textContent=d.error==="limit"?"Bugün çok fazla mesaj gönderdin, yarın tekrar dene.":"Gönderilemedi, biraz sonra tekrar dener misin?"; return; }
+    $("fbMsg").value=""; $("fbDlg").close(); toast("Teşekkürler! Mesajın ulaştı. 💙");
+  }catch(_){ err.textContent="Bağlantıda bir sorun oldu."; }
+  finally{ $("fbSend").disabled=false; }
+};
 renderChats(); renderRules(); syncSend(); syncVoiceBtn(); refreshQuota();
 if(wide()) input.focus();
 }
