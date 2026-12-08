@@ -32,7 +32,13 @@ export default {
         return json({ error: "sunucu", detay: String(err && err.message || err).slice(0, 200) }, 500);
       }
     }
-    if (url.pathname === "/api/durum") return status(request, env);
+    if (url.pathname === "/api/tani-gecici") {   // GEÇİCİ teşhis; sorun bulununca silinecek
+    const q = String(url.searchParams.get("q") || "galatasaray son maçlar").slice(0, 120); const out = {};
+    for (const [k, f] of [["news", () => news(q)], ["wiki", () => wiki(q)]]) { try { const r = await f(); out[k] = r.length; } catch (e) { out[k] = "HATA " + e.message; } }
+    if (url.searchParams.get("b")) { lastBrowseErr = ""; const b = await groqBrowse(q, env); out.browse = b ? { ok: true, sources: b.sources.length, len: b.fact.length } : "HATA " + lastBrowseErr; }
+    return json(out);
+  }
+  if (url.pathname === "/api/durum") return status(request, env);
     if (url.pathname.startsWith("/api/hesap/")) {
       try {
         return await account(request, env, url);
@@ -557,7 +563,7 @@ async function groqBrowse(q, env) {
       headers: { "content-type": "application/json", authorization: `Bearer ${env.GROQ_API_KEY}` },
       body: JSON.stringify({ model: "openai/gpt-oss-120b", reasoning_effort: "low", max_tokens: 900, temperature: 0.3, tool_choice: "required", tools: [{ type: "browser_search" }],
         messages: [{ role: "user", content: `Bugünün tarihi: ${new Date().toLocaleString("tr-TR", { timeZone: "Europe/Istanbul", dateStyle: "full", timeStyle: "short" })} (Türkiye saati). Şu soruyu internette ara ve bulduğun güncel bilgileri Türkçe, tarih ve kaynak adlarıyla kısa maddeler halinde özetle. Maç ve etkinliklerde her birinin tarihini yaz ve oynandı mı, oynanacak mı belirt; bugünden sonraki bir maçın skorunu yazma. Bulamadığın bilgiyi uydurma. Soru: ${q}` }] }) });
-    if (!res.ok) return null;
+    if (!res.ok) { lastBrowseErr = "http " + res.status + " " + (await res.text()).slice(0, 200); return null; }
     const data = await res.json(); const msg = data.choices && data.choices[0] && data.choices[0].message;
     const text = msg && msg.content ? msg.content.replace(/【[^】]*】/g, "").trim() : "";
     if (!text) return null;
