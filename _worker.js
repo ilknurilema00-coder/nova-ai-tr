@@ -384,7 +384,7 @@ const UA = "NOVA-AI-Turkiye/1.0 (https://nova-ai-tr.pages.dev)";
 // Kelime içinde geçenleri saymamak için harf sınırı kontrolü ("kuruldu", "Frankfurt", "dereceli" döviz/hava sayılmasın)
 const FX_RE = /(dolar|(?<!\p{L})usd(?!\p{L})|euro|avro|sterlin|(?<!\p{L})gbp(?!\p{L})|döviz|doviz|(?<!\p{L})kur(u|lar|ları|da|daki)?(?!\p{L})|(?<!\p{L})frank(ı|i|ın)?(?!\p{L})|(?<!\p{L})yen(?!\p{L})|ruble|riyal)/iu;
 const WEATHER_RE = /(hava durumu|havası|havasi|hava nasıl|hava nasil|yağmur|yagmur|kar yağ|sıcaklık|sicaklik|kaç derece|derece olacak|rüzgar|ruzgar)/i;
-const SPORT_RE = /(maç|mac\b|maçı|skor|fikstür|fikstur|lig\b|süper lig|super lig|şampiyonlar ligi|sampiyonlar ligi|uefa|galatasaray|fenerbahçe|fenerbahce|beşiktaş|besiktas|trabzonspor|milli takım|transfer|puan durumu|basketbol|euroleague|nba|formula)/i;
+const SPORT_RE = /(fener|cimbom|kartal|maç|mac\b|maçı|skor|fikstür|fikstur|lig\b|süper lig|super lig|şampiyonlar ligi|sampiyonlar ligi|uefa|galatasaray|fenerbahçe|fenerbahce|beşiktaş|besiktas|trabzonspor|milli takım|transfer|puan durumu|basketbol|euroleague|nba|formula)/i;
 const LIVE_RE = /(uçuş|ucus|uçak|ucak|sefer|tren|otobüs|otobus|metro|canlı|canli|anlık|anlik|şu an|su an|açık mı|acik mi|kapalı mı|nöbetçi|nobetci|trafik|saat kaçta|kaçta|bilet)/i;
 const NEWS_HINT_RE = /(haber|gündem|gundem|son dakika|bugün|bugun|açıkladı|acikladi|oldu mu|kim kazandı|maç|mac|skor|seçim|secim|deprem|zam|fiyat)/i;
 
@@ -734,7 +734,23 @@ function entityPhrase(q) {
 
 // Birebir isim sorularında genel sonuçlardan sadece ismin ayırt edici kelimelerini içerenleri tut
 const onTopicStrict = ent => x => { const words = keyWords(ent).filter(w => !/^(parti|partisi)/.test(w)).map(w => w.slice(0, Math.max(4, w.length - 2))); const low = (x.title + " " + x.snippet).toLocaleLowerCase("tr"); return words.every(w => low.includes(w)); };
+// Takım lakapları → tam ad; "bugün/yarın" → tarih (spor aramaları doğru maçı bulsun)
+const TEAM_ALIASES = [[/\b(fener|fb|fenerbahce)\b/giu, "Fenerbahçe"], [/\b(cimbom|gs|cimbombom|galatasray)\b/giu, "Galatasaray"], [/\b(bjk|kartal|besiktas)\b/giu, "Beşiktaş"], [/\b(ts|trabzon)\b/giu, "Trabzonspor"], [/\b(milli takım|milliler|ay-yıldızlılar)\b/giu, "A Milli Futbol Takımı"]];
+function expandQuery(q) {
+  let out = String(q);
+  for (const [re, name] of TEAM_ALIASES) out = out.replace(re, m => /^(fenerbahçe|galatasaray|beşiktaş|trabzonspor)$/i.test(m) ? m : name);
+  if (SPORT_RE.test(out) || TEAM_ALIASES.some(([re]) => { re.lastIndex = 0; return re.test(q); })) {
+    const ay = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"];
+    const d = new Date(Date.now() + 3 * 3600e3);
+    const fmt = x => `${x.getUTCDate()} ${ay[x.getUTCMonth()]}`;
+    if (/bugün|bugun|bu akşam|bu aksam|bu gece/i.test(out)) out += " " + fmt(d);
+    else if (/yarın|yarin/i.test(out)) out += " " + fmt(new Date(d.getTime() + 864e5));
+  }
+  return out;
+}
+
 async function webContext(q, env) {
+  q = expandQuery(q);
   const wantFx = FX_RE.test(q), wantWeather = WEATHER_RE.test(q), wantMarket = MARKET_RE.test(q) || /\b[A-ZÇĞİÖŞÜ]{5}\b/.test(q) && /(fiyat|kaç|ne kadar|hisse|yüksel|düş)/i.test(q);
   const wantSport = SPORT_RE.test(q);
   const structured = wantFx || wantWeather || wantMarket;
