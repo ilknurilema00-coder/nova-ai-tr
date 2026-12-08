@@ -139,10 +139,9 @@ function calendarText() {
   const ay = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"];
   const fmt = t => { const d = new Date(t); return `${d.getUTCDate()} ${ay[d.getUTCMonth()]} ${d.getUTCFullYear()} ${gun[d.getUTCDay()]}`; };
   const near = [];
-  for (let i = -7; i <= 21; i++) { if (!i) continue; near.push(`${i < 0 ? i + " gün" : "+" + i + " gün"}: ${fmt(today + i * D)}`); }
   const months = [];
   const t0 = new Date(today);
-  for (let m = 0; m < 4; m++) {
+  for (let m = 0; m < 3; m++) {
     const y = t0.getUTCFullYear() + Math.floor((t0.getUTCMonth() + m) / 12), mo = (t0.getUTCMonth() + m) % 12;
     const days = []; for (let d = 1; d <= 31; d++) { const t = Date.UTC(y, mo, d); if (new Date(t).getUTCMonth() !== mo) break; days.push(`${d} ${kisa[new Date(t).getUTCDay()]}`); }
     months.push(`${ay[mo]} ${y}: ${days.join(", ")}`);
@@ -151,7 +150,7 @@ function calendarText() {
   const toNY = Math.round((Date.UTC(y + 1, 0, 1) - today) / D);
   return [
     `BUGÜN: ${fmt(today)} (yılın ${Math.round((today - Date.UTC(y, 0, 1)) / D) + 1}. günü; ${y + 1} yılbaşına ${toNY} gün var). Saat: ${new Date().toLocaleTimeString("tr-TR", { timeZone: tz, hour: "2-digit", minute: "2-digit" })} (Türkiye).`,
-    `YAKIN GÜNLER: Dün = ${fmt(today - D)}, Yarın = ${fmt(today + D)}, Öbür gün = ${fmt(today + 2 * D)}. ${near.join("; ")}.`,
+    `Dün = ${fmt(today - D)}, Yarın = ${fmt(today + D)}, Öbür gün = ${fmt(today + 2 * D)}, 1 hafta sonra = ${fmt(today + 7 * D)}.`,
     `TAKVİM (gün adları kesin doğru): ${months.join(" | ")}.`,
     "TARİH KURALLARI: Bilgilerin eğitim aldığın tarihte kaldı ama yukarıdaki BUGÜN tarihi kesindir; yılı ve günü buna göre konuş, bugünden önceki olayları 'gelecekte' sanma. Gün adı, 'kaç gün kaldı', 'gelecek hafta/hafta sonu' gibi hesapları KENDİN tahmin etme, yukarıdaki takvimden oku (iki tarih arası gün sayısını takvimden say). Bugünden SONRAKİ tarihler GELECEKTİR: gelecekteki bir maçın, seçimin, sınav sonucunun ya da olayın sonucunu ASLA yazma; sadece ne zaman yapılacağını söyle ve henüz olmadığını belirt.",
   ].join("\n");
@@ -570,7 +569,7 @@ async function groqBrowse(q, env) {
   try {
     const res = await fetch(GROQ_URL, { method: "POST", signal: ctl.signal,
       headers: { "content-type": "application/json", authorization: `Bearer ${env.GROQ_API_KEY}` },
-      body: JSON.stringify({ model: "openai/gpt-oss-120b", reasoning_effort: "low", max_tokens: 900, temperature: 0.1, tool_choice: "required", tools: [{ type: "browser_search" }],
+      body: JSON.stringify({ model: "openai/gpt-oss-20b", reasoning_effort: "low", max_tokens: 900, temperature: 0.1, tool_choice: "required", tools: [{ type: "browser_search" }],
         messages: [{ role: "user", content: `Bugünün tarihi: ${new Date().toLocaleString("tr-TR", { timeZone: "Europe/Istanbul", dateStyle: "full", timeStyle: "short" })} (Türkiye saati). Şu soruyu internette ara ve bulduğun güncel bilgileri Türkçe, tarih ve kaynak adlarıyla kısa maddeler halinde özetle. Maç ve etkinliklerde her birinin tarihini yaz ve oynandı mı, oynanacak mı belirt; bugünden sonraki bir maçın skorunu yazma. Bulamadığın bilgiyi uydurma. Soru: ${q}` }] }) });
     if (!res.ok) { return null; }
     const data = await res.json(); const msg = data.choices && data.choices[0] && data.choices[0].message;
