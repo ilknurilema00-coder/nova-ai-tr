@@ -224,7 +224,7 @@ async function chat(request, env, url) {
   const sys = systemPrompt(rules, ataturk) + (web ? "\n\n" + webPrompt(web) : "");
   const payload = { messages: [{ role: "system", content: sys }, ...messages], stream: true, temperature: web ? 0.2 : 0.4, max_tokens: 1600 };
 
-  let upstream = null;
+  let upstream = null; const fails = [];
   for (const model of MODELS) {
     const req = { ...payload, model };
     if (model.startsWith("openai/gpt-oss")) req.reasoning_effort = "low";
@@ -235,9 +235,10 @@ async function chat(request, env, url) {
     });
     if (res.ok && res.body) { upstream = res; break; }
     if (res.status === 401 || res.status === 403) return json({ error: "anahtar_gecersiz" }, 503);
+    try { const e = await res.json(); fails.push(model.split("/").pop() + ": " + res.status + " " + String((e.error && e.error.message) || "").replace(/org_[a-z0-9]+/gi, "org").slice(0, 160)); } catch { fails.push(model + ": " + res.status); }
     // 429 (yoğun / kota) ya da 5xx: sıradaki modeli dene
   }
-  if (!upstream) return json({ error: "yogun" }, 503);
+  if (!upstream) return json({ error: "yogun", detay: fails }, 503);
 
   await setCount(env, key, used + 1);
   let out = upstream.body;
