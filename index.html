@@ -554,6 +554,8 @@ async function refreshQuota(){ try{ const r=await fetch("/api/durum",{cache:"no-
 /* ---------- internet erişimi ---------- */
 const WEB_RE=/(bugün|bugun|bu gün|yarın|yarin|şu an|şuan|şimdi|güncel|guncel|son dakika|haber|gündem|gundem|fiyat|kaç tl|kac tl|kaç lira|dolar|euro|avro|sterlin|döviz|doviz|kur\b|kuru|altın|borsa|bist|hisse|bitcoin|kripto|hava durumu|havası|havasi|hava nasıl|yağmur|yagmur|kar yağ|maç|mac\b|skor|puan durumu|kim kazandı|seçim|secim|deprem|zam\b|asgari ücret|enflasyon|faiz|açıklandı|aciklandi|tatil mi|vizyondaki|en son|en yeni|202[5-9])/i;
 const WEB_LABEL={auto:"🌐 İnternet: Otomatik",on:"🌐 İnternet: Her zaman",off:"🌐 İnternet: Kapalı"};
+// Otomatik modda: selamlaşma, kod, yazı/çeviri, matematik gibi internet gerektirmeyen istekler HARİÇ her soruda internete bakılır.
+const NO_WEB_RE=/^(merhaba|selam|selamlar|hey|naber|nasılsın|nasilsin|günaydın|gunaydin|iyi akşamlar|iyi geceler|teşekkür|tesekkur|sağ ?ol|sag ?ol|eyvallah|tamam|ok|okey|peki|evet|hayır|hayir)\b[\s\S]{0,25}$|(kod yaz|kodu|python|javascript|java\b|c#|c\+\+|sql|html|css|fonksiyon|algoritma|şiir|siir|hikaye|hikâye|masal|şarkı sözü|çevir|cevir|özetle|ozetle|düzelt|duzelt|metni|paragrafı|türev|integral|denklem|çöz:|hesapla)/i;
 let webMode=LS.get("nova.web","auto");
 function syncWeb(){ const b=$("webBtn"); b.dataset.mode=webMode; b.textContent=WEB_LABEL[webMode]; }
 $("webBtn").onclick=()=>{ webMode={auto:"on",on:"off",off:"auto"}[webMode]; LS.set("nova.web",webMode); syncWeb(); };
@@ -578,7 +580,7 @@ async function send(text){
   const isAta=ATATURK.test(text); ataturkUntil=isAta?Date.now()+10*60e3:0;
   const el=addMsg("ai","",[],current.messages.length); setAi(el,"",true); scrollDown(true);
   const me={ctl:new AbortController(), el, raw:"", notes:[], seen:new Set(), chat:current}; active=me;
-  const useWeb=webMode==="on"||(webMode==="auto"&&WEB_RE.test(text));
+  const useWeb=webMode==="on"||(webMode==="auto"&&(WEB_RE.test(text)||!NO_WEB_RE.test(text.trim())));
   busy=true; mode="think"; setStatus(useWeb?"🌐 İnternette arıyor…":"Düşünüyor…"); syncSend(); spokenUpTo=0;
   let answer="";
   try{
