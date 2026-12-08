@@ -151,7 +151,8 @@ dialog::backdrop{background:#000a}
 .nav{display:flex;flex-direction:column;gap:6px}
 .btn.on{border-color:var(--holo);background:#0f2a4a}
 .search{min-height:40px;border-radius:10px;border:1px solid var(--line);background:#081226;padding:0 12px;font-size:15px;width:100%}
-.chat .dl{background:none;border:0;color:var(--mute);width:32px;height:36px;border-radius:8px;opacity:0}
+.chat .dl{background:none;border:0;color:var(--mute);width:32px;height:36px;border-radius:8px;opacity:.55}
+#installHow ol{margin:0;padding-left:1.3em}#installHow li{margin:.45em 0;color:#c9d7ef}#installHow h3{font:600 16px Sora,sans-serif;margin:14px 0 4px;color:var(--holo)}
 .chat:hover .dl,.chat.on .dl{opacity:1}
 .chat .dl:hover{color:var(--holo)}
 .m.user{flex-direction:column;align-items:flex-end}
@@ -162,6 +163,17 @@ dialog::backdrop{background:#000a}
 .b th{background:#0f1f3a;color:#fff}
 .hush{position:absolute;top:10px;right:12px;border:1px solid #23406e;background:#0a1426cc;border-radius:999px;padding:6px 12px;font-size:13px;color:var(--ink)}
 .install-tip{font-size:12.5px;color:var(--mute);padding:0 6px}
+.cbar{max-width:780px;margin:0 auto 6px;display:flex;gap:8px}
+.pill{border:1px solid var(--line);background:var(--panel);border-radius:999px;padding:5px 12px;font-size:13px;color:var(--mute)}
+.pill[data-mode=on]{border-color:var(--holo);color:var(--holo);background:#0f2a4a}
+.pill[data-mode=off]{opacity:.7}
+.srcs{margin:10px 0 2px;display:flex;flex-direction:column;gap:4px;font-size:13.5px}
+.srcs b{font-size:12.5px;color:var(--mute);font-weight:600}
+.srcs a{color:#b9d6ff;text-decoration:none;display:flex;gap:8px;align-items:baseline;min-width:0}
+.srcs a span{flex:none;color:var(--holo);font-weight:700}
+.srcs a em{font-style:normal;color:var(--mute);white-space:nowrap}
+.srcs a:hover{text-decoration:underline}
+.cite{display:inline-block;font-size:11px;font-weight:700;line-height:16px;min-width:16px;text-align:center;border-radius:5px;background:#16335c;color:var(--holo)!important;text-decoration:none;vertical-align:2px;margin:0 1px;padding:0 3px}
 /* ---- v2: çalışma planı ---- */
 .planner{height:100%;overflow:auto;padding:0 0 40px}
 .planner .top{display:none}
@@ -260,8 +272,7 @@ dialog::backdrop{background:#000a}
     <div class="foot">
       <button class="btn" id="openRules" type="button">🧠 Öğrendiklerim <span class="muted" id="ruleCount"></span></button>
       <button class="btn toggle" id="voiceBtn" type="button" aria-pressed="true">Sesli cevap <b>AÇIK</b></button>
-      <button class="btn" id="installBtn" type="button" hidden>📲 Uygulamayı yükle</button>
-      <div class="install-tip" id="iosTip" hidden>📲 Uygulama gibi kullanmak için: Safari'de <b>Paylaş</b> → <b>Ana Ekrana Ekle</b></div>
+      <button class="btn" id="installBtn" type="button">📲 Uygulamayı indir</button>
       <div class="quota" id="quota"></div>
       <div class="pro"><b>NOVA Pro</b> yakında: daha güçlü beyin, sınırsıza yakın mesaj, her cihazda kayıt.</div>
       <div class="muted" style="padding:0 6px;font-size:12.5px">Sohbetlerin sadece bu tarayıcıda tutulur.</div>
@@ -286,12 +297,14 @@ dialog::backdrop{background:#000a}
           <li><b>Öğrencilere özel:</b> KPSS, DGS, YKS ve ALES için gün gün, soru sayısı ve süresiyle <a href="/calisma-plani" style="color:var(--holo)">çalışma planı</a>; ilerlemeni işaretle, odak sayacıyla çalış.</li>
           <li><b>Sesli asistan:</b> Cevaplarını Türkçe sesli okur; konuştukça hareket eden hologramıyla.</li>
           <li><b>Seni öğrenir:</b> "Artık bana kısa cevap ver" dersen bunu hatırlar.</li>
+          <li><b>İnternete bağlı:</b> güncel haberler, döviz kurları ve hava durumu için internete bakar, kaynaklarını gösterir.</li>
           <li><b>Her konuda yardım:</b> ödev, kod, yazı, özet, fikir ve günlük sorular.</li>
         </ul>
       </section>
     </div>
     <div id="log"><div class="msgs" id="msgs"></div></div>
     <div class="composer">
+      <div class="cbar"><button class="pill" id="webBtn" type="button" data-mode="auto" title="NOVA güncel bilgi için internete baksın mı?">🌐 İnternet: Otomatik</button></div>
       <form class="box" id="form">
         <textarea id="input" rows="1" placeholder="NOVA'ya bir şey yaz…" aria-label="Mesaj"></textarea>
         <button class="icon mic" id="micBtn" type="button" aria-label="Sesle yaz" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
@@ -321,6 +334,14 @@ dialog::backdrop{background:#000a}
   </div>
 </div>
 
+<dialog id="installDlg">
+  <div class="dlg">
+    <h2>📲 NOVA'yı uygulama olarak indir</h2>
+    <p>NOVA'yı telefonuna ya da bilgisayarına kendi simgesiyle ekleyebilirsin. Mağazaya gerek yok, birkaç saniye sürer.</p>
+    <div id="installHow"></div>
+    <div class="row" style="justify-content:flex-end;margin-top:14px"><button class="btn" id="closeInstall" type="button">Tamam</button></div>
+  </div>
+</dialog>
 <dialog id="rulesDlg">
   <div class="dlg">
     <h2>NOVA'nın öğrendikleri</h2>
@@ -375,7 +396,7 @@ const wide=()=>matchMedia("(min-width:821px)").matches;
 function newChat(){ cancelActive(); current=null; msgsEl.innerHTML=""; main.classList.add("empty"); ataturkUntil=0; renderChats(); if(wide()) input.focus(); }
 function openChat(c){
   cancelActive(); current=c; msgsEl.innerHTML="";
-  c.messages.forEach((m,i)=>addMsg(m.role, m.content, m.notes||[], i));
+  c.messages.forEach((m,i)=>addMsg(m.role, m.content, m.notes||[], i, m.sources));
   main.classList.toggle("empty", !c.messages.length); renderChats(); scrollDown(true);
 }
 $("newChat").onclick=()=>{ showView("chat"); newChat(); app.classList.remove("drawer"); };
@@ -440,7 +461,7 @@ function md(src){
     return `<pre><button class="cp" type="button">Kopyala</button><code>${esc(code)}</code></pre>`;
   }).join("");
 }
-const plain = s => String(s).replace(/```[\s\S]*?(```|$)/g," Kodu ekranda gösterdim. ").replace(/[#*`>_|]/g,"").replace(/\[([^\]]+)\]\([^)]+\)/g,"$1").replace(/^\s*[-•]\s+/gm,"").trim();
+const plain = s => String(s).replace(/\[\d{1,2}\]/g,"").replace(/```[\s\S]*?(```|$)/g," Kodu ekranda gösterdim. ").replace(/[#*`>_|]/g,"").replace(/\[([^\]]+)\]\([^)]+\)/g,"$1").replace(/^\s*[-•]\s+/gm,"").trim();
 
 /* ---------- gizli etiketler: [ÖĞREN: …] [UNUT: …] [DÜZELTME: …] ---------- */
 const TAG=/\[\s*(ÖĞREN|OGREN|UNUT|DÜZELTME|DUZELTME)\s*:\s*([^\]\n]*)\]/gi;
@@ -458,15 +479,25 @@ function harvestTags(text, me){
 function note(me,n){ me.notes.push(n); addNote(me.el,n); }
 
 /* ---------- mesajlar ---------- */
-function addMsg(role, content, notes=[], idx=-1){
+function addMsg(role, content, notes=[], idx=-1, sources=null){
   const el=document.createElement("div"); el.className="m "+(role==="user"?"user":"ai"); el.dataset.i=idx;
   if(role==="user"){ el.innerHTML=`<div class="b"></div><button type="button" class="edit">✏️ Düzenle</button>`; el.querySelector(".b").textContent=content; }
   else el.innerHTML=`<div class="av"></div><div class="b"><div class="notes"></div><div class="txt"></div><div class="tools"><button type="button" class="copy">Kopyala</button><button type="button" class="say">Sesli oku</button><button type="button" class="redo">🔄 Yeniden yaz</button></div></div>`;
   msgsEl.appendChild(el);
-  if(role!=="user"){ setAi(el, content); notes.forEach(n=>addNote(el,n)); }
+  if(role!=="user"){ el._sources=sources||[]; setAi(el, content); notes.forEach(n=>addNote(el,n)); }
   return el;
 }
-function setAi(el, text, streaming=false){ const t=el.querySelector(".txt"); t.innerHTML=md(text)||"<p></p>"; t.classList.toggle("cursor",streaming); el._text=text; }
+function setAi(el, text, streaming=false){
+  const t=el.querySelector(".txt"), src=(el._sources||[]).filter(s=>/^https:\/\//.test(s.url||""));
+  let html=md(text)||"<p></p>";
+  if(src.length) html=html.replace(/\[(\d{1,2})\]/g,(m,n)=>{ const s=src[+n-1]; return s?`<a class="cite" href="${esc(s.url)}" target="_blank" rel="noopener nofollow" title="${esc(s.title)}">${+n}</a>`:m; });
+  t.innerHTML=html; t.classList.toggle("cursor",streaming); el._text=text;
+  let box=el.querySelector(".srcs");
+  if(src.length&&!streaming){
+    if(!box){ box=document.createElement("div"); box.className="srcs"; el.querySelector(".txt").after(box); }
+    box.innerHTML=`<b>🌐 Kaynaklar</b>`+src.map((s,i)=>`<a href="${esc(s.url)}" target="_blank" rel="noopener nofollow"><span>${i+1}</span>${esc(s.title)}<em>${esc(s.site||"")}${s.date?" · "+esc(s.date):""}</em></a>`).join("");
+  } else if(box&&!src.length) box.remove();
+}
 function addNote(el, n){ const d=document.createElement("div"); d.className="note"+(n.kind==="learn"?" learn":""); d.textContent=n.text; el.querySelector(".notes").appendChild(d); }
 function scrollDown(force){ const near=logEl.scrollHeight-logEl.scrollTop-logEl.clientHeight<160; if(force||near) logEl.scrollTop=logEl.scrollHeight; }
 async function copy(text, btn){ try{ await navigator.clipboard.writeText(text); btn.textContent="Kopyalandı"; }catch(_){ btn.textContent="Kopyalanamadı"; } setTimeout(()=>btn.textContent="Kopyala",1800); }
@@ -520,6 +551,13 @@ const idleText=()=>ataturkUntil>Date.now()?"Mustafa Kemal Atatürk · Fikirleri 
 function showRemaining(){ const el=$("quota"); if(remaining===null){ el.textContent=""; return; } el.textContent = remaining>0?`Bugün kalan: ${remaining} mesaj`:"Bugünkü mesaj hakkın doldu"; }
 async function refreshQuota(){ try{ const r=await fetch("/api/durum",{cache:"no-store"}); if(r.ok){ const d=await r.json(); remaining=d.kalan; showRemaining(); if(!d.beyin) setStatus("Beyin henüz bağlanmadı"); } }catch(e){} }
 
+/* ---------- internet erişimi ---------- */
+const WEB_RE=/(bugün|bugun|bu gün|yarın|yarin|şu an|şuan|şimdi|güncel|guncel|son dakika|haber|gündem|gundem|fiyat|kaç tl|kac tl|kaç lira|dolar|euro|avro|sterlin|döviz|doviz|kur\b|kuru|altın|borsa|bist|hisse|bitcoin|kripto|hava durumu|havası|havasi|hava nasıl|yağmur|yagmur|kar yağ|maç|mac\b|skor|puan durumu|kim kazandı|seçim|secim|deprem|zam\b|asgari ücret|enflasyon|faiz|açıklandı|aciklandi|tatil mi|vizyondaki|en son|en yeni|202[5-9])/i;
+const WEB_LABEL={auto:"🌐 İnternet: Otomatik",on:"🌐 İnternet: Her zaman",off:"🌐 İnternet: Kapalı"};
+let webMode=LS.get("nova.web","auto");
+function syncWeb(){ const b=$("webBtn"); b.dataset.mode=webMode; b.textContent=WEB_LABEL[webMode]; }
+$("webBtn").onclick=()=>{ webMode={auto:"on",on:"off",off:"auto"}[webMode]; LS.set("nova.web",webMode); syncWeb(); };
+syncWeb();
 function rewind(i, regenerate){
   if(!current||!(i>=0)) return;
   cancelActive();
@@ -540,11 +578,12 @@ async function send(text){
   const isAta=ATATURK.test(text); ataturkUntil=isAta?Date.now()+10*60e3:0;
   const el=addMsg("ai","",[],current.messages.length); setAi(el,"",true); scrollDown(true);
   const me={ctl:new AbortController(), el, raw:"", notes:[], seen:new Set(), chat:current}; active=me;
-  busy=true; mode="think"; setStatus("Düşünüyor…"); syncSend(); spokenUpTo=0;
+  const useWeb=webMode==="on"||(webMode==="auto"&&WEB_RE.test(text));
+  busy=true; mode="think"; setStatus(useWeb?"🌐 İnternette arıyor…":"Düşünüyor…"); syncSend(); spokenUpTo=0;
   let answer="";
   try{
     const res=await fetch("/api/chat",{method:"POST", signal:me.ctl.signal, headers:{"content-type":"application/json"},
-      body:JSON.stringify({messages:me.chat.messages.slice(-20).map(m=>({role:m.role,content:m.content})), rules, ataturk:isAta})});
+      body:JSON.stringify({messages:me.chat.messages.slice(-20).map(m=>({role:m.role,content:m.content})), rules, ataturk:isAta, web:useWeb})});
     if(res.headers.get("x-nova-kalan")){ remaining=+res.headers.get("x-nova-kalan"); showRemaining(); }
     if(!res.ok){
       let err={}; try{ err=await res.json(); }catch(_){}
@@ -563,7 +602,9 @@ async function send(text){
         const line=buf.slice(0,i).trim(); buf=buf.slice(i+1);
         if(!line.startsWith("data:")) continue;
         const data=line.slice(5).trim(); if(data==="[DONE]") continue;
-        try{ const d=JSON.parse(data); const piece=d.choices&&d.choices[0]&&d.choices[0].delta&&d.choices[0].delta.content; if(piece) me.raw+=piece; }catch(_){}
+        try{ const d=JSON.parse(data);
+          if(d.nova){ me.sources=Array.isArray(d.nova.sources)?d.nova.sources.slice(0,8):[]; el._sources=me.sources; if(!speaking) setStatus("Düşünüyor…"); continue; }
+          const piece=d.choices&&d.choices[0]&&d.choices[0].delta&&d.choices[0].delta.content; if(piece) me.raw+=piece; }catch(_){}
       }
       harvestTags(me.raw, me); answer=visible(me.raw);
       if(answer){ mode=speaking?"speak":"write"; if(!speaking) setStatus("Yazıyor…"); setAi(el,answer,true); feedSpeech(me.raw,false); scrollDown(); }
@@ -576,7 +617,7 @@ async function send(text){
     answer=e&&e.message&&!/abort|network|fetch/i.test(e.message)?e.message:"Bağlantıda bir sorun oldu, tekrar dener misin?";
   }
   setAi(el,answer,false); feedSpeech(me.raw||answer,true);
-  me.chat.messages.push({role:"assistant", content:answer, notes:me.notes}); me.chat.updated=Date.now(); saveChats();
+  me.chat.messages.push({role:"assistant", content:answer, notes:me.notes, sources:me.sources||[]}); me.chat.updated=Date.now(); saveChats();
   active=null; busy=false; if(!speaking) mode="idle"; setStatus(speaking?"Konuşuyor…":idleText()); syncSend(); scrollDown();
 }
 function cancelActive(){
@@ -585,7 +626,7 @@ function cancelActive(){
   active=null; try{ me.ctl.abort(); }catch(e){}
   const text=visible(me.raw).trim()||"(durduruldu)";
   setAi(me.el, text, false);
-  me.chat.messages.push({role:"assistant", content:text, notes:me.notes}); saveChats();
+  me.chat.messages.push({role:"assistant", content:text, notes:me.notes, sources:me.sources||[]}); saveChats();
   busy=false; mode="idle"; setStatus("Hazır"); syncSend();
 }
 
@@ -865,10 +906,21 @@ $("fDone").onclick=()=>{
 /* ---------- uygulama olarak yükleme (PWA) ---------- */
 if("serviceWorker" in navigator) window.addEventListener("load",()=>navigator.serviceWorker.register("/sw.js").catch(()=>{}));
 let installEvt=null;
-window.addEventListener("beforeinstallprompt",e=>{ e.preventDefault(); installEvt=e; $("installBtn").hidden=false; });
-$("installBtn").onclick=async()=>{ if(!installEvt) return; installEvt.prompt(); try{ await installEvt.userChoice; }catch(e){} installEvt=null; $("installBtn").hidden=true; };
-window.addEventListener("appinstalled",()=>{ $("installBtn").hidden=true; });
-if(/iphone|ipad|ipod/i.test(navigator.userAgent)&&!navigator.standalone) $("iosTip").hidden=false;
+const standalone=()=>matchMedia("(display-mode: standalone)").matches||navigator.standalone;
+if(standalone()) $("installBtn").hidden=true;
+window.addEventListener("beforeinstallprompt",e=>{ e.preventDefault(); installEvt=e; });
+window.addEventListener("appinstalled",()=>{ $("installBtn").hidden=true; installEvt=null; });
+$("installBtn").onclick=async()=>{
+  app.classList.remove("drawer");
+  if(installEvt){ installEvt.prompt(); try{ await installEvt.userChoice; }catch(e){} installEvt=null; return; }
+  const ua=navigator.userAgent, ios=/iphone|ipad|ipod/i.test(ua), android=/android/i.test(ua), samsung=/samsungbrowser/i.test(ua), edge=/edg\//i.test(ua);
+  const steps = ios ? `<h3>iPhone / iPad (Safari)</h3><ol><li>Siteyi <b>Safari</b>'de aç (Chrome'da bu seçenek çıkmayabilir).</li><li>Alttaki <b>Paylaş</b> simgesine dokun (yukarı ok olan kare).</li><li>Listeyi kaydırıp <b>Ana Ekrana Ekle</b>'ye dokun, sonra <b>Ekle</b>.</li></ol>`
+    : android ? `<h3>Android (${samsung?"Samsung İnternet":"Chrome"})</h3><ol><li>Sağ üstteki <b>⋮</b> menüsüne ${samsung?"(ya da alttaki <b>≡</b> menüsüne) ":""}dokun.</li><li><b>Uygulamayı yükle</b> ya da <b>Ana ekrana ekle</b>'yi seç.</li><li><b>Yükle</b>'ye dokun. NOVA ana ekranında belirecek.</li></ol>`
+    : `<h3>Bilgisayar (${edge?"Edge":"Chrome"})</h3><ol><li>Adres çubuğunun sağındaki <b>yükle simgesine</b> (ekran ve ok) tıkla.</li><li>Göremezsen sağ üstteki <b>⋮</b> ${edge?"(…) ":""}menüsünden <b>Uygulamalar → Bu siteyi uygulama olarak yükle</b>'yi seç.</li><li><b>Yükle</b>'ye bas. NOVA kendi penceresinde açılır, masaüstüne ve başlat menüsüne simgesi eklenir.</li></ol>`;
+  $("installHow").innerHTML=steps+`<p class="muted" style="margin-top:10px;font-size:13.5px">Not: Gizli sekmede ve bazı uygulama içi tarayıcılarda (Instagram, TikTok) bu seçenek çıkmaz; siteyi normal tarayıcıda aç.</p>`;
+  $("installDlg").showModal();
+};
+$("closeInstall").onclick=()=>$("installDlg").close();
 
 if(location.hash==="#plan") showView("plan");
 

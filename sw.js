@@ -1,5 +1,5 @@
 // NOVA AI Türkiye — uygulama önbelleği (çevrimdışı açılış + hızlı yükleme)
-const CACHE = "nova-v2";
+const CACHE = "nova-v3";
 const SHELL = ["/", "/favicon.svg", "/manifest.webmanifest", "/icon-192.png", "/icon-512.png"];
 
 self.addEventListener("install", e => {
