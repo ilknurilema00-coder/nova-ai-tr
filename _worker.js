@@ -32,10 +32,16 @@ export default {
         return json({ error: "sunucu", detay: String(err && err.message || err).slice(0, 200) }, 500);
       }
     }
-    if (url.pathname === "/api/modeller-gecici") {   // GEÇİCİ: Groq'ta açık modelleri listeler
-    const r = await fetch("https://api.groq.com/openai/v1/models", { headers: { authorization: `Bearer ${env.GROQ_API_KEY}` } });
-    const j = await r.json().catch(() => ({}));
-    return json({ status: r.status, modeller: (j.data || []).map(m => [m.id, m.context_window, m.active]).sort() });
+    if (url.pathname === "/api/modeller-gecici") {   // GEÇİCİ test
+    const out = {};
+    for (const [label, extra] of [["none", { reasoning_effort: "none" }], ["plain", {}]]) {
+      const t0 = Date.now();
+      const r = await fetch(GROQ_URL, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${env.GROQ_API_KEY}` },
+        body: JSON.stringify({ model: "qwen/qwen3.8-27b", max_tokens: 60, temperature: 0, ...extra, messages: [{ role: "system", content: "Yalnızca EVET ya da HAYIR yaz. İnternetten güncel bilgi gerekiyorsa EVET." }, { role: "user", content: url.searchParams.get("q") || "milli eğitim bakanı kim" }] }) });
+      const j = await r.json().catch(() => ({}));
+      out[label] = { status: r.status, ms: Date.now() - t0, content: j.choices && j.choices[0].message.content, reasoning: j.choices && (j.choices[0].message.reasoning || "").slice(0, 80), err: j.error && j.error.message, usage: j.usage && j.usage.total_tokens };
+    }
+    return json(out);
   }
   if (url.pathname === "/api/durum") return status(request, env);
     if (url.pathname.startsWith("/api/hesap/")) {
