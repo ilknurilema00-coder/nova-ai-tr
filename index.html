@@ -2,7 +2,7 @@
 <html lang="tr">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
 <title>NOVA AI Türkiye – Türkçe Sesli Yapay Zekâ Asistanı</title>
 <meta name="description" content="NOVA AI Türkiye: Türkçe konuşan, sesli cevap veren ücretsiz yapay zekâ asistanı. KPSS, DGS, YKS çalışma planı, ödev, kod ve her konuda yardım. Üyelik gerekmez.">
 <link rel="canonical" href="https://nova-ai-tr.pages.dev/">
@@ -34,12 +34,13 @@
   --holo:#43d9ff;--holo2:#1a7dff;--warm:#ffd27a;--red:#e30a17}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
-html,body{height:100%}
+html,body{height:100%;height:100dvh}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Manrope,system-ui,sans-serif;overflow:hidden}
 button,textarea,input{font:inherit;color:inherit}
 button{cursor:pointer}
 :focus-visible{outline:2px solid var(--holo);outline-offset:2px}
-.app{display:grid;grid-template-columns:270px minmax(0,1fr);height:100%}
+.app{display:grid;grid-template-columns:270px minmax(0,1fr);grid-template-rows:minmax(0,1fr);height:100vh;height:100dvh;overflow:hidden}
+aside{min-height:0;overflow-y:auto}
 aside{background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;padding:14px;gap:10px;z-index:5}
 .brand{display:flex;align-items:center;gap:10px;font:700 20px Sora,sans-serif;letter-spacing:.5px;padding:4px 6px 8px}
 .brand i{width:14px;height:14px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#fff,var(--holo) 45%,var(--holo2));box-shadow:0 0 14px var(--holo)}
@@ -59,11 +60,12 @@ aside{background:var(--panel);border-right:1px solid var(--line);display:flex;fl
 .toggle{justify-content:space-between}
 .toggle b{font-weight:600;font-size:13px;padding:2px 9px;border-radius:20px;background:#20324f;color:var(--mute)}
 .toggle[aria-pressed=true] b{background:#0f4d63;color:var(--holo)}
-main{display:flex;flex-direction:column;height:100%;position:relative;overflow:hidden}
+main{display:flex;flex-direction:column;height:100%;min-height:0;position:relative;overflow:hidden}
+#log{min-height:0}
 .top,.stage,.hero,.composer{flex:none}
 .top{display:none;align-items:center;gap:10px;padding:8px 12px;border-bottom:1px solid var(--line)}
 .top .menu{width:44px;height:44px;border-radius:10px;border:1px solid var(--line);background:var(--panel2)}
-.stage{position:relative;flex:none;height:150px;transition:height .5s ease}
+.stage{position:relative;flex:none;height:112px;transition:height .5s ease}
 .empty .stage{height:min(44vh,400px)}
 .ata .stage{height:230px}
 .stage canvas{position:absolute;inset:0;width:100%;height:100%}
@@ -100,7 +102,7 @@ main{display:flex;flex-direction:column;height:100%;position:relative;overflow:h
 .tools button:hover{border-color:var(--line);color:var(--ink)}
 .cursor::after{content:"";display:inline-block;width:8px;height:16px;margin-left:3px;vertical-align:-2px;background:var(--holo);animation:blink 1s steps(2) infinite}
 @keyframes blink{50%{opacity:0}}
-.composer{padding:10px max(4vw,16px) 16px}
+.composer{padding:6px max(4vw,16px) max(26px,env(safe-area-inset-bottom));background:linear-gradient(transparent,var(--bg) 30%)}
 .box{max-width:780px;margin:0 auto;display:flex;align-items:flex-end;gap:8px;background:var(--panel);border:1px solid #23406e;border-radius:20px;padding:8px;box-shadow:0 0 0 4px #43d9ff0d,0 10px 40px #0008}
 .box:focus-within{border-color:#2f6bb0}
 textarea{flex:1;resize:none;border:0;background:none;outline:0;padding:9px 8px;max-height:200px;font-size:16px;line-height:1.5}
@@ -131,8 +133,11 @@ dialog::backdrop{background:#000a}
   .app.drawer aside{transform:none}
   .top{display:flex}
   .empty .stage{height:min(30vh,250px)}
-  .stage{height:120px}
-  .ata .stage{height:190px}
+  .stage{height:88px}
+  .ata .stage{height:170px}
+  .hint{display:none}
+  .pill{font-size:0;padding:8px 9px}.pill::before{content:"🌐";font-size:17px}
+  .composer{padding-bottom:max(14px,env(safe-area-inset-bottom))}
 }
 @media(prefers-reduced-motion:reduce){.stage{transition:none}.cursor::after{animation:none}}
 
@@ -164,7 +169,7 @@ dialog::backdrop{background:#000a}
 .hush{position:absolute;top:10px;right:12px;border:1px solid #23406e;background:#0a1426cc;border-radius:999px;padding:6px 12px;font-size:13px;color:var(--ink)}
 .install-tip{font-size:12.5px;color:var(--mute);padding:0 6px}
 .cbar{max-width:780px;margin:0 auto 6px;display:flex;gap:8px}
-.pill{border:1px solid var(--line);background:var(--panel);border-radius:999px;padding:5px 12px;font-size:13px;color:var(--mute)}
+.pill{flex:none;align-self:center;border:1px solid var(--line);background:#081226;border-radius:999px;padding:6px 10px;font-size:12.5px;color:var(--mute);white-space:nowrap}
 .pill[data-mode=on]{border-color:var(--holo);color:var(--holo);background:#0f2a4a}
 .pill[data-mode=off]{opacity:.7}
 .srcs{margin:10px 0 2px;display:flex;flex-direction:column;gap:4px;font-size:13.5px}
@@ -197,7 +202,9 @@ dialog::backdrop{background:#000a}
 .af .btn.primary{justify-content:center;font-weight:700}
 .pw{position:relative}.pw input{width:100%;padding-right:52px!important}
 .pw button{position:absolute;right:6px;top:50%;transform:translateY(-50%);border:0;background:none;color:var(--mute);font-size:13px;padding:6px}
-.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:30;background:#0f2a4a;border:1px solid var(--holo);color:var(--ink);border-radius:12px;padding:10px 16px;font-size:14.5px;box-shadow:0 10px 30px #0009;max-width:min(520px,92vw)}
+.linkish{align-self:flex-start;border:0;background:none;color:var(--holo);font-size:14px;padding:0;text-decoration:underline;cursor:pointer}
+.reccode{font:700 clamp(18px,4.5vw,24px)/1.3 ui-monospace,Consolas,monospace;letter-spacing:1px;text-align:center;padding:16px;border-radius:14px;border:2px dashed var(--holo);background:#081226;color:var(--ink);user-select:all;overflow-wrap:anywhere}
+.toast{position:fixed;left:50%;top:18px;transform:translateX(-50%);z-index:30;background:#0f2a4a;border:1px solid var(--holo);color:var(--ink);border-radius:12px;padding:10px 16px;font-size:14.5px;box-shadow:0 10px 30px #0009;max-width:min(520px,92vw)}
 /* ---- v2: çalışma planı ---- */
 .planner{height:100%;overflow:auto;padding:0 0 40px}
 .planner .top{display:none}
@@ -290,6 +297,7 @@ dialog::backdrop{background:#000a}
       <button class="acct guest" id="acctBtn" type="button" aria-expanded="false"><span class="av2" id="acctAv">👤</span><span class="who"><b id="acctName">Giriş yap / Kayıt ol</b><small id="acctSub">Sohbetlerin her cihazda seninle olsun</small></span></button>
       <div class="amenu" id="acctMenu" hidden>
         <button class="btn" id="aPass" type="button">🔑 Şifremi değiştir</button>
+        <button class="btn" id="aRec" type="button">🛟 Yeni kurtarma kodu al</button>
         <button class="btn" id="aOut" type="button">🚪 Çıkış yap</button>
         <button class="btn" id="aDel" type="button">🗑️ Hesabımı sil</button>
       </div>
@@ -336,8 +344,8 @@ dialog::backdrop{background:#000a}
     </div>
     <div id="log"><div class="msgs" id="msgs"></div></div>
     <div class="composer">
-      <div class="cbar"><button class="pill" id="webBtn" type="button" data-mode="auto" title="NOVA güncel bilgi için internete baksın mı?">🌐 İnternet: Otomatik</button></div>
       <form class="box" id="form">
+        <button class="pill" id="webBtn" type="button" data-mode="auto" title="NOVA güncel bilgi için internete baksın mı?">🌐 Otomatik</button>
         <textarea id="input" rows="1" placeholder="NOVA'ya bir şey yaz…" aria-label="Mesaj"></textarea>
         <button class="icon mic" id="micBtn" type="button" aria-label="Sesle yaz" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
         <button class="icon send" id="sendBtn" type="submit" aria-label="Gönder" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
@@ -382,14 +390,26 @@ dialog::backdrop{background:#000a}
     <form class="af" id="authForm" autocomplete="on">
       <label>E-posta ya da kullanıcı adı<input type="text" id="aLogin" autocomplete="username" autocapitalize="off" spellcheck="false" maxlength="200" required placeholder="ornek@gmail.com ya da kullaniciadi"></label>
       <label id="aNameRow" hidden>Adın <span class="muted" style="font-weight:400">(isteğe bağlı, NOVA sana böyle seslenir)</span><input type="text" id="aName" autocomplete="given-name" maxlength="40"></label>
-      <label>Şifre<span class="pw"><input type="password" id="aPass1" autocomplete="current-password" minlength="8" maxlength="200" required><button type="button" class="eye" aria-label="Şifreyi göster">Göster</button></span></label>
+      <label><span id="aPass1Lbl">Şifre</span><span class="pw"><input type="password" id="aPass1" autocomplete="current-password" minlength="8" maxlength="200" required><button type="button" class="eye" aria-label="Şifreyi göster">Göster</button></span></label>
+      <label id="aCodeRow" hidden>Kurtarma kodun<input type="text" id="aCode" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="40" placeholder="NOVA-XXXX-XXXX-XXXX-XXXX"></label>
       <label id="aPass2Row" hidden>Şifre (tekrar)<span class="pw"><input type="password" id="aPass2" autocomplete="new-password" maxlength="200"><button type="button" class="eye" aria-label="Şifreyi göster">Göster</button></span></label>
       <label class="chk" id="aTermsRow" hidden><input type="checkbox" id="aTerms"> <span><a href="/gizlilik" target="_blank" style="color:var(--holo)">Gizlilik ve kullanım koşullarını</a> okudum, kabul ediyorum.</span></label>
+      <button type="button" class="linkish" id="aForgot">Şifremi unuttum</button>
       <div class="err" id="aErr" role="alert"></div>
       <button class="btn primary" type="submit" id="aSubmit">Giriş yap</button>
       <p class="muted" id="aHint" style="margin:0;font-size:13px">Kullanıcı adı 3–24 karakter olabilir (harf, rakam, nokta, tire). Şifre en az 8 karakter.</p>
     </form>
     <div class="row" style="justify-content:flex-end;margin-top:10px"><button class="btn" id="authClose" type="button">Vazgeç</button></div>
+  </div>
+</dialog>
+<dialog id="recDlg">
+  <div class="dlg af">
+    <h2>🛟 Kurtarma kodun</h2>
+    <p>Şifreni unutursan hesabını <b>sadece bu kodla</b> kurtarabilirsin. Kodu şimdi güvenli bir yere kaydet (ekran görüntüsü al, not defterine yaz ya da indir). Bu kod bir daha gösterilmeyecek.</p>
+    <div class="reccode" id="recCode"></div>
+    <div class="row"><button class="btn" type="button" id="recCopy">📋 Kopyala</button><button class="btn" type="button" id="recDl">⬇ İndir</button></div>
+    <label class="chk"><input type="checkbox" id="recOk"> <span>Kodu güvenli bir yere kaydettim.</span></label>
+    <div class="row" style="justify-content:flex-end"><button class="btn primary" type="button" id="recClose" disabled>Tamam</button></div>
   </div>
 </dialog>
 <dialog id="acctDlg">
@@ -637,7 +657,7 @@ async function refreshQuota(){ try{ const r=await fetch("/api/durum",{cache:"no-
 
 /* ---------- internet erişimi ---------- */
 const WEB_RE=/(bugün|bugun|bu gün|yarın|yarin|şu an|şuan|şimdi|güncel|guncel|son dakika|haber|gündem|gundem|fiyat|kaç tl|kac tl|kaç lira|dolar|euro|avro|sterlin|döviz|doviz|kur\b|kuru|altın|borsa|bist|hisse|bitcoin|kripto|hava durumu|havası|havasi|hava nasıl|yağmur|yagmur|kar yağ|maç|mac\b|skor|puan durumu|kim kazandı|seçim|secim|deprem|zam\b|asgari ücret|enflasyon|faiz|açıklandı|aciklandi|tatil mi|vizyondaki|en son|en yeni|202[5-9])/i;
-const WEB_LABEL={auto:"🌐 İnternet: Otomatik",on:"🌐 İnternet: Her zaman"};
+const WEB_LABEL={auto:"🌐 Otomatik",on:"🌐 Her zaman"};
 // Otomatik modda: selamlaşma, kod, yazı/çeviri, matematik gibi internet gerektirmeyen istekler HARİÇ her soruda internete bakılır.
 const NO_WEB_RE=/^(artık|artik|bundan sonra|benim adım|adım\b|şunu unut|sunu unut)|^(merhaba|selam|selamlar|hey|naber|nasılsın|nasilsin|günaydın|gunaydin|iyi akşamlar|iyi geceler|teşekkür|tesekkur|sağ ?ol|sag ?ol|eyvallah|tamam|ok|okey|peki|evet|hayır|hayir)\b[\s\S]{0,25}$|(kod yaz|kodu|python|javascript|java\b|c#|c\+\+|sql|html|css|fonksiyon|algoritma|şiir|siir|hikaye|hikâye|masal|şarkı sözü|çevir|cevir|özetle|ozetle|düzelt|duzelt|metni|paragrafı|türev|integral|denklem|çöz:|hesapla)/i;
 let webMode=LS.get("nova.web","auto"); if(!WEB_LABEL[webMode]) webMode="auto";
@@ -1014,7 +1034,7 @@ if(location.hash==="#plan") showView("plan");
 /* =====================================================================
    HESAP: giriş / kayıt / çıkış, sohbetleri hesaba taşıma
    ===================================================================== */
-const ERR={giris_gecersiz:"Geçerli bir e-posta ya da 3–24 karakterlik bir kullanıcı adı yaz (harf, rakam, nokta, tire).",
+const ERR={kod_yanlis:"Kullanıcı adı/e-posta ya da kurtarma kodu hatalı.", giris_gecersiz:"Geçerli bir e-posta ya da 3–24 karakterlik bir kullanıcı adı yaz (harf, rakam, nokta, tire).",
   sifre_kisa:"Şifre en az 8 karakter olmalı.", zaten_var:"Bu e-posta ya da kullanıcı adıyla zaten bir hesap var. Giriş yapmayı dene.",
   yanlis:"Bilgiler hatalı. E-posta/kullanıcı adını ve şifreni kontrol et.", cok_deneme:"Çok fazla deneme yapıldı. Biraz sonra tekrar dene.",
   db_yok:"Hesap sistemi şu an kurulmamış.", izin:"İstek reddedildi, sayfayı yenileyip tekrar dene."};
@@ -1036,13 +1056,17 @@ function openAuth(mode){ setAuthMode(mode); $("aErr").textContent=""; $("authDlg
 function setAuthMode(mode){
   authMode=mode;
   document.querySelectorAll("#authTabs button").forEach(x=>x.classList.toggle("on",x.dataset.t===mode));
-  const reg=mode==="kayit";
-  $("aNameRow").hidden=$("aPass2Row").hidden=$("aTermsRow").hidden=!reg; $("aHint").hidden=!reg;
-  $("aSubmit").textContent=reg?"Hesabımı oluştur":"Giriş yap";
-  $("aPass1").autocomplete=reg?"new-password":"current-password";
-  $("authTitle").textContent=reg?"Yeni hesap oluştur":"NOVA'ya hoş geldin";
+  const reg=mode==="kayit", rec=mode==="kurtar";
+  $("aNameRow").hidden=$("aTermsRow").hidden=!reg; $("aHint").hidden=!reg; $("aPass2Row").hidden=!(reg||rec);
+  $("aCodeRow").hidden=!rec; $("aForgot").hidden=mode!=="giris"; $("authTabs").hidden=rec;
+  $("aPass1Lbl").textContent=rec?"Yeni şifre (en az 8 karakter)":"Şifre";
+  $("aSubmit").textContent=reg?"Hesabımı oluştur":rec?"Şifremi yenile":"Giriş yap";
+  $("aPass1").autocomplete=(reg||rec)?"new-password":"current-password";
+  $("authTitle").textContent=reg?"Yeni hesap oluştur":rec?"🛟 Şifremi unuttum":"NOVA'ya hoş geldin";
+  $("authLead").textContent=rec?"Kayıt olurken sana verilen kurtarma koduyla yeni bir şifre belirleyebilirsin.":"Hesabınla girersen sohbetlerin, planların ve NOVA'ya öğrettiklerin her cihazda seninle olur.";
   $("aErr").textContent="";
 }
+$("aForgot").onclick=()=>setAuthMode("kurtar");
 $("authTabs").addEventListener("click",e=>{ const b=e.target.closest("button[data-t]"); if(b) setAuthMode(b.dataset.t); });
 $("authClose").onclick=()=>$("authDlg").close();
 document.addEventListener("click",e=>{ const eye=e.target.closest(".eye"); if(!eye) return; const inp=eye.previousElementSibling; const show=inp.type==="password"; inp.type=show?"text":"password"; eye.textContent=show?"Gizle":"Göster"; });
@@ -1050,19 +1074,23 @@ $("authForm").addEventListener("submit",async e=>{
   e.preventDefault();
   const err=$("aErr"); err.textContent=""; err.className="err";
   const giris=$("aLogin").value.trim(), sifre=$("aPass1").value;
-  if(authMode==="kayit"){
+  if(authMode==="kayit"||authMode==="kurtar"){
     if(sifre.length<8){ err.textContent=ERR.sifre_kisa; return; }
     if(sifre!==$("aPass2").value){ err.textContent="Şifreler aynı değil."; return; }
-    if(!$("aTerms").checked){ err.textContent="Devam etmek için koşulları kabul etmelisin."; return; }
   }
+  if(authMode==="kayit"&&!$("aTerms").checked){ err.textContent="Devam etmek için koşulları kabul etmelisin."; return; }
+  if(authMode==="kurtar"&&!$("aCode").value.trim()){ err.textContent="Kurtarma kodunu yaz."; return; }
   $("aSubmit").disabled=true; $("aSubmit").textContent="Bekle…";
-  const r=await api(authMode,"POST",{giris,sifre,ad:$("aName").value.trim()}).catch(()=>({ok:false,error:"ag"}));
-  $("aSubmit").disabled=false; setAuthMode(authMode);
+  const mode=authMode;
+  const r=await api(mode,"POST",mode==="kurtar"?{giris,kod:$("aCode").value,yeni:sifre}:{giris,sifre,ad:$("aName").value.trim()}).catch(()=>({ok:false,error:"ag"}));
+  $("aSubmit").disabled=false; setAuthMode(mode);
   if(!r.ok){ err.textContent=ERR[r.error]||"Bağlantıda bir sorun oldu, tekrar dener misin?"; return; }
-  $("aPass1").value=$("aPass2").value="";
+  $("aPass1").value=$("aPass2").value=$("aCode").value="";
   $("authDlg").close();
   await loadAccount(true);
-  toast(authMode==="kayit"?`Hoş geldin${r.kullanici&&r.kullanici.ad?", "+r.kullanici.ad:""}! Hesabın hazır. 🎉`:`Tekrar hoş geldin${r.kullanici&&r.kullanici.ad?", "+r.kullanici.ad:""}! 💙`);
+  if(r.kurtarma) showRecovery(r.kurtarma);
+  if(mode==="kurtar") toast("Şifren yenilendi, giriş yaptın. Yeni kurtarma kodunu kaydetmeyi unutma! ✅",5000);
+  else toast(mode==="kayit"?`Hoş geldin${r.kullanici&&r.kullanici.ad?", "+r.kullanici.ad:""}! Hesabın hazır. 🎉`:`Tekrar hoş geldin${r.kullanici&&r.kullanici.ad?", "+r.kullanici.ad:""}! 💙`);
 });
 
 async function loadAccount(justLoggedIn=false){
@@ -1098,6 +1126,22 @@ function acctDialog(title, lead, fields, okText, onOk){
   $("acctDlg").showModal();
 }
 $("acctCancel").onclick=()=>$("acctDlg").close();
+function showRecovery(code){
+  $("recCode").textContent=code; $("recOk").checked=false; $("recClose").disabled=true;
+  $("recCopy").onclick=async()=>{ try{ await navigator.clipboard.writeText(code); $("recCopy").textContent="✅ Kopyalandı"; }catch(e){ $("recCopy").textContent="Kopyalanamadı, elle yaz"; } };
+  $("recDl").onclick=()=>download("nova-kurtarma-kodu.txt",`NOVA AI Türkiye — Kurtarma kodu\nHesap: ${account?account.giris:""}\nKod: ${code}\n\nŞifreni unutursan giriş ekranında "Şifremi unuttum"a bas ve bu kodu yaz.\nBu kodu kimseyle paylaşma.\n`);
+  $("recDlg").showModal();
+}
+$("recOk").onchange=e=>$("recClose").disabled=!e.target.checked;
+$("recClose").onclick=()=>$("recDlg").close();
+$("recDlg").addEventListener("cancel",e=>{ if(!$("recOk").checked) e.preventDefault(); });
+$("aRec").onclick=()=>acctDialog("🛟 Yeni kurtarma kodu","Eski kurtarma kodun geçersiz olur, yerine yenisi verilir.",
+  `<label>Onaylamak için şifreni yaz<span class="pw"><input type="password" id="pRec" autocomplete="current-password" required><button type="button" class="eye">Göster</button></span></label>`,
+  "Yeni kod oluştur", async()=>{
+    const r=await api("kurtarma","POST",{sifre:$("pRec").value});
+    if(!r.ok){ $("acctErr").textContent=r.error==="yanlis"?"Şifre hatalı.":(ERR[r.error]||"Bir sorun oldu."); return; }
+    $("acctDlg").close(); showRecovery(r.kurtarma);
+  });
 $("aPass").onclick=()=>acctDialog("🔑 Şifremi değiştir","Güvenliğin için diğer cihazlardaki oturumların kapatılır.",
   `<label>Mevcut şifren<span class="pw"><input type="password" id="pOld" autocomplete="current-password" required><button type="button" class="eye">Göster</button></span></label>
    <label>Yeni şifre (en az 8 karakter)<span class="pw"><input type="password" id="pNew" autocomplete="new-password" minlength="8" required><button type="button" class="eye">Göster</button></span></label>`,

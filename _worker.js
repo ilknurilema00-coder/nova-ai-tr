@@ -467,6 +467,7 @@ async function ensureSchema(db) {
     db.prepare("CREATE TABLE IF NOT EXISTS chats (user_id TEXT NOT NULL, id TEXT NOT NULL, title TEXT, updated INTEGER, data TEXT, PRIMARY KEY (user_id, id))"),
     db.prepare("CREATE TABLE IF NOT EXISTS userdata (user_id TEXT NOT NULL, key TEXT NOT NULL, value TEXT, updated INTEGER, PRIMARY KEY (user_id, key))"),
   ]);
+  try { await db.prepare("ALTER TABLE users ADD COLUMN recovery TEXT").run(); } catch {} // sütun zaten varsa sorun değil
   schemaReady = true;
 }
 
@@ -515,6 +516,20 @@ async function noteFailure(env, request) {
   await env.NOVA_KV.put(k, String(parseInt((await env.NOVA_KV.get(k)) || "0", 10) + 1), { expirationTtl: 60 * 60 * 26 });
 }
 
+// Kurtarma kodu: NOVA-XXXX-XXXX-XXXX-XXXX (karışan harfler yok). Sunucuda yalnızca özeti saklanır.
+const REC_ALPHA = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+function newRecovery() {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  const chars = [...bytes].map(b => REC_ALPHA[b % REC_ALPHA.length]).join("");
+  return "NOVA-" + chars.match(/.{4}/g).join("-");
+}
+const recKey = code => String(code || "").toUpperCase().replace(/[^A-Z0-9]/g, "").replace(/^NOVA/, "");
+async function setRecovery(db, userId) {
+  const code = newRecovery();
+  await db.prepare("UPDATE users SET recovery = ? WHERE id = ?").bind(await sha256(recKey(code)), userId).run();
+  return code;
+}
+
 async function startSession(env, userId) {
   const token = rand(32);
   await env.NOVA_DB.prepare("INSERT INTO sessions (token, user_id, expires) VALUES (?, ?, ?)").bind(await sha256(token), userId, Date.now() + SESSION_DAYS * 864e5).run();
@@ -543,7 +558,8 @@ async function account(request, env, url) {
     const userId = rand(12), salt = rand(16);
     await db.prepare("INSERT INTO users (id, login, display, pass, salt, created) VALUES (?, ?, ?, ?, ?, ?)")
       .bind(userId, id.login, display, await hashPassword(pass, salt), salt, Date.now()).run();
-    return json({ ok: true, kullanici: { ad: display, giris: id.login } }, 200, { "set-cookie": await startSession(env, userId) });
+    const kurtarma = await setRecovery(db, userId);
+    return json({ ok: true, kullanici: { ad: display, giris: id.login }, kurtarma }, 200, { "set-cookie": await startSession(env, userId) });
   }
   if (action === "giris" && request.method === "POST") {
     if (await tooManyFailures(env, request)) return json({ error: "cok_deneme" }, 429);
@@ -553,6 +569,23 @@ async function account(request, env, url) {
     if (!ok) { await noteFailure(env, request); return json({ error: "yanlis" }, 401); }
     await db.prepare("DELETE FROM sessions WHERE user_id = ? AND expires < ?").bind(u.id, Date.now()).run();
     return json({ ok: true, kullanici: { ad: u.display, giris: u.login } }, 200, { "set-cookie": await startSession(env, u.id) });
+  }
+  if (action === "kurtar" && request.method === "POST") {
+    // Şifremi unuttum: kullanıcı adı/e-posta + kurtarma kodu + yeni şifre
+    if (await tooManyFailures(env, request)) return json({ error: "cok_deneme" }, 429);
+    const id = normLogin(body.giris);
+    const u = id && await db.prepare("SELECT id, login, display, recovery FROM users WHERE login = ?").bind(id.login).first();
+    const ok = u && u.recovery && safeEqual(await sha256(recKey(body.kod)), u.recovery);
+    if (!ok) { await noteFailure(env, request); return json({ error: "kod_yanlis" }, 401); }
+    const pass = String(body.yeni || "");
+    if (pass.length < 8 || pass.length > 200) return json({ error: "sifre_kisa" }, 400);
+    const salt = rand(16);
+    await db.batch([
+      db.prepare("UPDATE users SET pass = ?, salt = ? WHERE id = ?").bind(await hashPassword(pass, salt), salt, u.id),
+      db.prepare("DELETE FROM sessions WHERE user_id = ?").bind(u.id),
+    ]);
+    const kurtarma = await setRecovery(db, u.id); // eski kod bir kez kullanıldı, yenisi verilir
+    return json({ ok: true, kullanici: { ad: u.display, giris: u.login }, kurtarma }, 200, { "set-cookie": await startSession(env, u.id) });
   }
   if (action === "cikis" && request.method === "POST") {
     const token = readCookie(request, COOKIE);
@@ -613,6 +646,11 @@ async function account(request, env, url) {
       db.prepare("DELETE FROM sessions WHERE user_id = ?").bind(user.id),
     ]);
     return json({ ok: true }, 200, { "set-cookie": await startSession(env, user.id) });
+  }
+  if (action === "kurtarma" && request.method === "POST") {
+    const u = await db.prepare("SELECT pass, salt FROM users WHERE id = ?").bind(user.id).first();
+    if (!safeEqual(await hashPassword(String(body.sifre || ""), u.salt), u.pass)) { await noteFailure(env, request); return json({ error: "yanlis" }, 401); }
+    return json({ ok: true, kurtarma: await setRecovery(db, user.id) });
   }
   if (action === "sil" && request.method === "POST") {
     const u = await db.prepare("SELECT pass, salt FROM users WHERE id = ?").bind(user.id).first();
