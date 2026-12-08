@@ -174,6 +174,30 @@ dialog::backdrop{background:#000a}
 .srcs a em{font-style:normal;color:var(--mute);white-space:nowrap}
 .srcs a:hover{text-decoration:underline}
 .cite{display:inline-block;font-size:11px;font-weight:700;line-height:16px;min-width:16px;text-align:center;border-radius:5px;background:#16335c;color:var(--holo)!important;text-decoration:none;vertical-align:2px;margin:0 1px;padding:0 3px}
+/* ---- hesap ---- */
+.acct{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:12px;border:1px solid var(--line);background:var(--panel2);min-height:48px;width:100%;text-align:left}
+.acct:hover{border-color:#2c4777}
+.acct .av2{flex:none;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;font:700 15px Sora,sans-serif;color:#031024;background:linear-gradient(135deg,#43d9ff,#1a7dff)}
+.acct .who{flex:1;min-width:0;line-height:1.25}
+.acct .who b{display:block;font-size:14.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.acct .who small{display:block;font-size:12px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.acct.guest .av2{background:#20324f;color:var(--mute)}
+.amenu{display:flex;flex-direction:column;gap:6px;margin-top:6px}
+.amenu .btn{min-height:40px;font-size:14px}
+.tabs{display:flex;gap:6px;background:#081226;border:1px solid var(--line);border-radius:12px;padding:4px;margin:6px 0 14px}
+.tabs button{flex:1;min-height:40px;border:0;border-radius:9px;background:none;color:var(--mute);font-weight:700}
+.tabs button.on{background:#14284a;color:var(--ink)}
+.af{display:flex;flex-direction:column;gap:12px}
+.af label{display:flex;flex-direction:column;gap:6px;font-size:14px;font-weight:600;color:#c9d7ef}
+.af input[type=text],.af input[type=password],.af input[type=email]{min-height:46px;border-radius:12px;border:1px solid var(--line);background:#081226;padding:0 12px;font-size:16px;color:var(--ink)}
+.af .chk{flex-direction:row;align-items:flex-start;gap:8px;font-weight:400;font-size:13.5px;color:#b9c8e2}
+.af .chk input{width:18px;height:18px;margin-top:2px;accent-color:var(--holo)}
+.af .err{min-height:20px;font-size:14px;color:#ff9d9d}
+.af .ok{color:#8ff0c8}
+.af .btn.primary{justify-content:center;font-weight:700}
+.pw{position:relative}.pw input{width:100%;padding-right:52px!important}
+.pw button{position:absolute;right:6px;top:50%;transform:translateY(-50%);border:0;background:none;color:var(--mute);font-size:13px;padding:6px}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:30;background:#0f2a4a;border:1px solid var(--holo);color:var(--ink);border-radius:12px;padding:10px 16px;font-size:14.5px;box-shadow:0 10px 30px #0009;max-width:min(520px,92vw)}
 /* ---- v2: çalışma planı ---- */
 .planner{height:100%;overflow:auto;padding:0 0 40px}
 .planner .top{display:none}
@@ -262,6 +286,14 @@ dialog::backdrop{background:#000a}
 <div class="app" id="app">
   <aside id="side" aria-label="Sohbetler">
     <div class="brand"><i></i>NOVA <span style="font:500 13px Manrope;color:var(--mute)">AI Türkiye</span></div>
+    <div id="acctBox" hidden>
+      <button class="acct guest" id="acctBtn" type="button" aria-expanded="false"><span class="av2" id="acctAv">👤</span><span class="who"><b id="acctName">Giriş yap / Kayıt ol</b><small id="acctSub">Sohbetlerin her cihazda seninle olsun</small></span></button>
+      <div class="amenu" id="acctMenu" hidden>
+        <button class="btn" id="aPass" type="button">🔑 Şifremi değiştir</button>
+        <button class="btn" id="aOut" type="button">🚪 Çıkış yap</button>
+        <button class="btn" id="aDel" type="button">🗑️ Hesabımı sil</button>
+      </div>
+    </div>
     <div class="nav">
       <button class="btn primary" id="newChat" type="button">＋ Yeni sohbet</button>
       <button class="btn" id="planNav" type="button">📚 Çalışma Planı</button>
@@ -275,7 +307,7 @@ dialog::backdrop{background:#000a}
       <button class="btn" id="installBtn" type="button">📲 Uygulamayı indir</button>
       <div class="quota" id="quota"></div>
       <div class="pro"><b>NOVA Pro</b> yakında: daha güçlü beyin, sınırsıza yakın mesaj, her cihazda kayıt.</div>
-      <div class="muted" style="padding:0 6px;font-size:12.5px">Sohbetlerin sadece bu tarayıcıda tutulur.</div>
+      <div class="muted" id="storeNote" style="padding:0 6px;font-size:12.5px">Sohbetlerin sadece bu tarayıcıda tutulur.</div>
     </div>
   </aside>
   <main id="main" class="empty">
@@ -342,6 +374,33 @@ dialog::backdrop{background:#000a}
     <div class="row" style="justify-content:flex-end;margin-top:14px"><button class="btn" id="closeInstall" type="button">Tamam</button></div>
   </div>
 </dialog>
+<dialog id="authDlg">
+  <div class="dlg">
+    <h2 id="authTitle">NOVA'ya hoş geldin</h2>
+    <p id="authLead">Hesabınla girersen sohbetlerin, planların ve NOVA'ya öğrettiklerin her cihazda seninle olur.</p>
+    <div class="tabs" id="authTabs" role="tablist"><button type="button" data-t="giris" class="on">Giriş yap</button><button type="button" data-t="kayit">Kayıt ol</button></div>
+    <form class="af" id="authForm" autocomplete="on">
+      <label>E-posta ya da kullanıcı adı<input type="text" id="aLogin" autocomplete="username" autocapitalize="off" spellcheck="false" maxlength="200" required placeholder="ornek@gmail.com ya da kullaniciadi"></label>
+      <label id="aNameRow" hidden>Adın <span class="muted" style="font-weight:400">(isteğe bağlı, NOVA sana böyle seslenir)</span><input type="text" id="aName" autocomplete="given-name" maxlength="40"></label>
+      <label>Şifre<span class="pw"><input type="password" id="aPass1" autocomplete="current-password" minlength="8" maxlength="200" required><button type="button" class="eye" aria-label="Şifreyi göster">Göster</button></span></label>
+      <label id="aPass2Row" hidden>Şifre (tekrar)<span class="pw"><input type="password" id="aPass2" autocomplete="new-password" maxlength="200"><button type="button" class="eye" aria-label="Şifreyi göster">Göster</button></span></label>
+      <label class="chk" id="aTermsRow" hidden><input type="checkbox" id="aTerms"> <span><a href="/gizlilik" target="_blank" style="color:var(--holo)">Gizlilik ve kullanım koşullarını</a> okudum, kabul ediyorum.</span></label>
+      <div class="err" id="aErr" role="alert"></div>
+      <button class="btn primary" type="submit" id="aSubmit">Giriş yap</button>
+      <p class="muted" id="aHint" style="margin:0;font-size:13px">Kullanıcı adı 3–24 karakter olabilir (harf, rakam, nokta, tire). Şifre en az 8 karakter.</p>
+    </form>
+    <div class="row" style="justify-content:flex-end;margin-top:10px"><button class="btn" id="authClose" type="button">Vazgeç</button></div>
+  </div>
+</dialog>
+<dialog id="acctDlg">
+  <form class="dlg af" id="acctForm">
+    <h2 id="acctDlgTitle"></h2>
+    <p id="acctDlgLead"></p>
+    <div id="acctDlgFields"></div>
+    <div class="err" id="acctErr" role="alert"></div>
+    <div class="row" style="justify-content:flex-end"><button class="btn" id="acctCancel" type="button">Vazgeç</button><button class="btn primary" id="acctOk" type="submit">Tamam</button></div>
+  </form>
+</dialog>
 <dialog id="rulesDlg">
   <div class="dlg">
     <h2>NOVA'nın öğrendikleri</h2>
@@ -365,8 +424,33 @@ const LS = { get(k,d){ try{ const v=localStorage.getItem(k); return v?JSON.parse
              set(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){} } };
 let chats=LS.get("nova.chats",[]), rules=LS.get("nova.rules",[]), current=null, active=null, busy=false;
 let voiceOn=LS.get("nova.voice",true), mode="idle", level=0, ataturkUntil=0, remaining=null;
-const saveChats=()=>{ chats=chats.slice(0,60); for(const c of chats) c.messages=c.messages.slice(-60); LS.set("nova.chats",chats); };
-const saveRules=()=>{ LS.set("nova.rules",rules); renderRules(); };
+let account=null;                         // giriş yapılmışsa {ad, giris}
+const saveChats=()=>{ chats=chats.slice(0,account?300:60); for(const c of chats) c.messages=c.messages.slice(-80); if(account) syncChats(); else LS.set("nova.chats",chats); };
+const saveRules=()=>{ if(account) putData("rules",rules); else LS.set("nova.rules",rules); renderRules(); };
+/* ---------- hesap senkronu: değişen sohbetleri sunucuya yazar ---------- */
+const synced=new Map(); let syncTimer=null;
+function markSynced(){ synced.clear(); for(const c of chats) synced.set(c.id, JSON.stringify([c.title,c.messages])); }
+function syncChats(){ clearTimeout(syncTimer); syncTimer=setTimeout(flushChats,700); }
+async function api(path, method="GET", body){
+  const r=await fetch("/api/hesap/"+path,{method,headers:body?{"content-type":"application/json"}:{},body:body?JSON.stringify(body):undefined,credentials:"same-origin"});
+  let d={}; try{ d=await r.json(); }catch(e){}
+  if(r.status===401&&d.error==="oturum_yok"&&account){ toast("Oturumun sona erdi, lütfen tekrar giriş yap."); setTimeout(()=>location.reload(),1500); }
+  return {ok:r.ok, status:r.status, ...d};
+}
+async function flushChats(){
+  if(!account) return;
+  const ids=new Set(chats.map(c=>c.id));
+  for(const [id] of synced) if(!ids.has(id)){ synced.delete(id); api("sohbet?id="+encodeURIComponent(id),"DELETE"); }
+  for(const c of chats){
+    const sig=JSON.stringify([c.title,c.messages]);
+    if(synced.get(c.id)===sig||!c.messages.length) continue;
+    const r=await api("sohbet","PUT",{id:c.id,title:c.title,updated:c.updated||Date.now(),messages:c.messages});
+    if(r.ok) synced.set(c.id,sig);
+  }
+}
+const dataTimers={};
+function putData(key,value){ clearTimeout(dataTimers[key]); dataTimers[key]=setTimeout(()=>api("veri","PUT",{anahtar:key,deger:value}),600); }
+function toast(msg,ms=3500){ const t=document.createElement("div"); t.className="toast"; t.textContent=msg; document.body.appendChild(t); setTimeout(()=>t.remove(),ms); }
 
 /* ---------- kenar çubuğu ---------- */
 function renderChats(){
@@ -542,23 +626,23 @@ function feedSpeech(text, done, force){
   else { const re=/[.!?…:]\s|\n/g; let m; while((m=re.exec(rest))){ const before=rest.slice(0,m.index+1); if(before.split("```").length%2===1) cut=m.index+m[0].length; } }
   if(cut>0){ const chunk=rest.slice(0,cut); spokenUpTo+=cut; speakQueue.push(...sentences(chunk)); pump(); }
 }
-$("voiceBtn").onclick=()=>{ voiceOn=!voiceOn; LS.set("nova.voice",voiceOn); if(!voiceOn) stopSpeech(); syncVoiceBtn(); };
+$("voiceBtn").onclick=()=>{ voiceOn=!voiceOn; LS.set("nova.voice",voiceOn); if(account) putData("voice",voiceOn); if(!voiceOn) stopSpeech(); syncVoiceBtn(); };
 function syncVoiceBtn(){ const b=$("voiceBtn"); const ok=!!synth; b.setAttribute("aria-pressed",String(voiceOn&&ok)); b.querySelector("b").textContent=!ok?"YOK":voiceOn?"AÇIK":"KAPALI"; }
 
 /* ---------- beyin: /api/chat (Groq anahtarı sunucuda gizli) ---------- */
 const ATATURK=/(atatürk|ataturk|mustafa kemal|gazi paşa|ulu önder|atamız|atamın|cumhuriyetin kurucusu)/i;
 const idleText=()=>ataturkUntil>Date.now()?"Mustafa Kemal Atatürk · Fikirleri hep bizimle":"Hazır";
 function showRemaining(){ const el=$("quota"); if(remaining===null){ el.textContent=""; return; } el.textContent = remaining>0?`Bugün kalan: ${remaining} mesaj`:"Bugünkü mesaj hakkın doldu"; }
-async function refreshQuota(){ try{ const r=await fetch("/api/durum",{cache:"no-store"}); if(r.ok){ const d=await r.json(); remaining=d.kalan; showRemaining(); if(!d.beyin) setStatus("Beyin henüz bağlanmadı"); } }catch(e){} }
+async function refreshQuota(){ try{ const r=await fetch("/api/durum",{cache:"no-store"}); if(r.ok){ const d=await r.json(); remaining=d.kalan; showRemaining(); if(!d.beyin) setStatus("Beyin henüz bağlanmadı"); $("acctBox").hidden=!d.hesap; if(d.kullanici&&!account) loadAccount(); } }catch(e){} }
 
 /* ---------- internet erişimi ---------- */
 const WEB_RE=/(bugün|bugun|bu gün|yarın|yarin|şu an|şuan|şimdi|güncel|guncel|son dakika|haber|gündem|gundem|fiyat|kaç tl|kac tl|kaç lira|dolar|euro|avro|sterlin|döviz|doviz|kur\b|kuru|altın|borsa|bist|hisse|bitcoin|kripto|hava durumu|havası|havasi|hava nasıl|yağmur|yagmur|kar yağ|maç|mac\b|skor|puan durumu|kim kazandı|seçim|secim|deprem|zam\b|asgari ücret|enflasyon|faiz|açıklandı|aciklandi|tatil mi|vizyondaki|en son|en yeni|202[5-9])/i;
 const WEB_LABEL={auto:"🌐 İnternet: Otomatik",on:"🌐 İnternet: Her zaman"};
 // Otomatik modda: selamlaşma, kod, yazı/çeviri, matematik gibi internet gerektirmeyen istekler HARİÇ her soruda internete bakılır.
-const NO_WEB_RE=/^(merhaba|selam|selamlar|hey|naber|nasılsın|nasilsin|günaydın|gunaydin|iyi akşamlar|iyi geceler|teşekkür|tesekkur|sağ ?ol|sag ?ol|eyvallah|tamam|ok|okey|peki|evet|hayır|hayir)\b[\s\S]{0,25}$|(kod yaz|kodu|python|javascript|java\b|c#|c\+\+|sql|html|css|fonksiyon|algoritma|şiir|siir|hikaye|hikâye|masal|şarkı sözü|çevir|cevir|özetle|ozetle|düzelt|duzelt|metni|paragrafı|türev|integral|denklem|çöz:|hesapla)/i;
+const NO_WEB_RE=/^(artık|artik|bundan sonra|benim adım|adım\b|şunu unut|sunu unut)|^(merhaba|selam|selamlar|hey|naber|nasılsın|nasilsin|günaydın|gunaydin|iyi akşamlar|iyi geceler|teşekkür|tesekkur|sağ ?ol|sag ?ol|eyvallah|tamam|ok|okey|peki|evet|hayır|hayir)\b[\s\S]{0,25}$|(kod yaz|kodu|python|javascript|java\b|c#|c\+\+|sql|html|css|fonksiyon|algoritma|şiir|siir|hikaye|hikâye|masal|şarkı sözü|çevir|cevir|özetle|ozetle|düzelt|duzelt|metni|paragrafı|türev|integral|denklem|çöz:|hesapla)/i;
 let webMode=LS.get("nova.web","auto"); if(!WEB_LABEL[webMode]) webMode="auto";
 function syncWeb(){ const b=$("webBtn"); b.dataset.mode=webMode; b.textContent=WEB_LABEL[webMode]; }
-$("webBtn").onclick=()=>{ webMode=webMode==="auto"?"on":"auto"; LS.set("nova.web",webMode); syncWeb(); };
+$("webBtn").onclick=()=>{ webMode=webMode==="auto"?"on":"auto"; LS.set("nova.web",webMode); if(account) putData("web",webMode); syncWeb(); };
 syncWeb();
 function rewind(i, regenerate){
   if(!current||!(i>=0)) return;
@@ -732,7 +816,7 @@ requestAnimationFrame(frame);
    ===================================================================== */
 const planner=$("planner"), pbody=$("pbody");
 let plans=LS.get("nova.plans",[]), planCur=LS.get("nova.plan.cur",null), planBusy=false;
-const savePlans=()=>{ plans=plans.slice(0,12); LS.set("nova.plans",plans); LS.set("nova.plan.cur",planCur); };
+const savePlans=()=>{ plans=plans.slice(0,12); if(account){ putData("plans",plans); putData("planCur",planCur); } else { LS.set("nova.plans",plans); LS.set("nova.plan.cur",planCur); } };
 const PALETTE=["#43d9ff","#ffd27a","#8ff0c8","#ff9db3","#b9a4ff","#ffb36b","#7fb6ff","#c8f06b"];
 const colorOf=name=>{ let h=0; for(const ch of norm(name)) h=(h*31+ch.charCodeAt(0))>>>0; return PALETTE[h%PALETTE.length]; };
 const todayISO=()=>{ const d=new Date(); d.setMinutes(d.getMinutes()-d.getTimezoneOffset()); return d.toISOString().slice(0,10); };
@@ -926,6 +1010,111 @@ $("closeInstall").onclick=()=>$("installDlg").close();
 
 if(location.hash==="#plan") showView("plan");
 
+
+/* =====================================================================
+   HESAP: giriş / kayıt / çıkış, sohbetleri hesaba taşıma
+   ===================================================================== */
+const ERR={giris_gecersiz:"Geçerli bir e-posta ya da 3–24 karakterlik bir kullanıcı adı yaz (harf, rakam, nokta, tire).",
+  sifre_kisa:"Şifre en az 8 karakter olmalı.", zaten_var:"Bu e-posta ya da kullanıcı adıyla zaten bir hesap var. Giriş yapmayı dene.",
+  yanlis:"Bilgiler hatalı. E-posta/kullanıcı adını ve şifreni kontrol et.", cok_deneme:"Çok fazla deneme yapıldı. Biraz sonra tekrar dene.",
+  db_yok:"Hesap sistemi şu an kurulmamış.", izin:"İstek reddedildi, sayfayı yenileyip tekrar dene."};
+let authMode="giris";
+function renderAccount(){
+  const b=$("acctBtn");
+  b.classList.toggle("guest",!account);
+  $("acctAv").textContent=account?(account.ad||account.giris||"?").trim().charAt(0).toLocaleUpperCase("tr"):"👤";
+  $("acctName").textContent=account?(account.ad||account.giris):"Giriş yap / Kayıt ol";
+  $("acctSub").textContent=account?account.giris:"Sohbetlerin her cihazda seninle olsun";
+  if(!account){ $("acctMenu").hidden=true; b.setAttribute("aria-expanded","false"); }
+  $("storeNote").textContent=account?"Sohbetlerin hesabına kaydediliyor; her cihazdan ulaşabilirsin.":"Sohbetlerin sadece bu tarayıcıda tutulur. Her cihazda görmek için giriş yap.";
+}
+$("acctBtn").onclick=()=>{
+  if(!account){ openAuth("giris"); return; }
+  const m=$("acctMenu"); m.hidden=!m.hidden; $("acctBtn").setAttribute("aria-expanded",String(!m.hidden));
+};
+function openAuth(mode){ setAuthMode(mode); $("aErr").textContent=""; $("authDlg").showModal(); setTimeout(()=>$("aLogin").focus(),50); app.classList.remove("drawer"); }
+function setAuthMode(mode){
+  authMode=mode;
+  document.querySelectorAll("#authTabs button").forEach(x=>x.classList.toggle("on",x.dataset.t===mode));
+  const reg=mode==="kayit";
+  $("aNameRow").hidden=$("aPass2Row").hidden=$("aTermsRow").hidden=!reg; $("aHint").hidden=!reg;
+  $("aSubmit").textContent=reg?"Hesabımı oluştur":"Giriş yap";
+  $("aPass1").autocomplete=reg?"new-password":"current-password";
+  $("authTitle").textContent=reg?"Yeni hesap oluştur":"NOVA'ya hoş geldin";
+  $("aErr").textContent="";
+}
+$("authTabs").addEventListener("click",e=>{ const b=e.target.closest("button[data-t]"); if(b) setAuthMode(b.dataset.t); });
+$("authClose").onclick=()=>$("authDlg").close();
+document.addEventListener("click",e=>{ const eye=e.target.closest(".eye"); if(!eye) return; const inp=eye.previousElementSibling; const show=inp.type==="password"; inp.type=show?"text":"password"; eye.textContent=show?"Gizle":"Göster"; });
+$("authForm").addEventListener("submit",async e=>{
+  e.preventDefault();
+  const err=$("aErr"); err.textContent=""; err.className="err";
+  const giris=$("aLogin").value.trim(), sifre=$("aPass1").value;
+  if(authMode==="kayit"){
+    if(sifre.length<8){ err.textContent=ERR.sifre_kisa; return; }
+    if(sifre!==$("aPass2").value){ err.textContent="Şifreler aynı değil."; return; }
+    if(!$("aTerms").checked){ err.textContent="Devam etmek için koşulları kabul etmelisin."; return; }
+  }
+  $("aSubmit").disabled=true; $("aSubmit").textContent="Bekle…";
+  const r=await api(authMode,"POST",{giris,sifre,ad:$("aName").value.trim()}).catch(()=>({ok:false,error:"ag"}));
+  $("aSubmit").disabled=false; setAuthMode(authMode);
+  if(!r.ok){ err.textContent=ERR[r.error]||"Bağlantıda bir sorun oldu, tekrar dener misin?"; return; }
+  $("aPass1").value=$("aPass2").value="";
+  $("authDlg").close();
+  await loadAccount(true);
+  toast(authMode==="kayit"?`Hoş geldin${r.kullanici&&r.kullanici.ad?", "+r.kullanici.ad:""}! Hesabın hazır. 🎉`:`Tekrar hoş geldin${r.kullanici&&r.kullanici.ad?", "+r.kullanici.ad:""}! 💙`);
+});
+
+async function loadAccount(justLoggedIn=false){
+  const d=await api("ben");
+  if(!d.ok) return;
+  // Bu cihazda misafirken yapılan sohbet/plan/kuralları hesaba taşı
+  const guestChats=LS.get("nova.chats",[]), guestRules=LS.get("nova.rules",[]), guestPlans=LS.get("nova.plans",[]);
+  account=d.kullanici;
+  chats=(d.sohbetler||[]).map(c=>({...c,messages:Array.isArray(c.messages)?c.messages:[]}));
+  markSynced();
+  const v=d.veri||{};
+  rules=Array.isArray(v.rules)?v.rules:[]; plans=Array.isArray(v.plans)?v.plans:[]; planCur=v.planCur||null;
+  if(typeof v.voice==="boolean"){ voiceOn=v.voice; syncVoiceBtn(); }
+  if(v.web&&WEB_LABEL[v.web]){ webMode=v.web; syncWeb(); }
+  let moved=0;
+  for(const c of guestChats) if(c&&c.id&&c.messages&&c.messages.length&&!chats.some(x=>x.id===c.id)){ chats.push(c); moved++; }
+  for(const r of guestRules) if(!rules.some(x=>norm(x)===norm(r))&&rules.length<FREE_RULES) rules.push(r);
+  for(const p of guestPlans) if(!plans.some(x=>x.id===p.id)) plans.push(p);
+  if(guestChats.length||guestRules.length||guestPlans.length){
+    chats.sort((a,b)=>(b.updated||0)-(a.updated||0)); saveChats(); saveRules(); savePlans();
+    ["nova.chats","nova.rules","nova.plans","nova.plan.cur"].forEach(k=>{ try{ localStorage.removeItem(k); }catch(e){} });
+    if(moved) setTimeout(()=>toast(`Bu cihazdaki ${moved} sohbetin hesabına taşındı. ✅`),justLoggedIn?3800:0);
+  }
+  current=null; msgsEl.innerHTML=""; main.classList.add("empty");
+  renderAccount(); renderChats(); renderRules(); if(!planner.hidden) renderPlanner();
+  refreshQuota();
+}
+
+$("aOut").onclick=async()=>{ await flushChats().catch(()=>{}); await api("cikis","POST",{}); location.reload(); };
+function acctDialog(title, lead, fields, okText, onOk){
+  $("acctDlgTitle").textContent=title; $("acctDlgLead").textContent=lead; $("acctDlgFields").innerHTML=fields; $("acctErr").textContent=""; $("acctOk").textContent=okText;
+  $("acctForm").onsubmit=async e=>{ e.preventDefault(); $("acctOk").disabled=true; try{ await onOk(); } finally { $("acctOk").disabled=false; } };
+  $("acctDlg").showModal();
+}
+$("acctCancel").onclick=()=>$("acctDlg").close();
+$("aPass").onclick=()=>acctDialog("🔑 Şifremi değiştir","Güvenliğin için diğer cihazlardaki oturumların kapatılır.",
+  `<label>Mevcut şifren<span class="pw"><input type="password" id="pOld" autocomplete="current-password" required><button type="button" class="eye">Göster</button></span></label>
+   <label>Yeni şifre (en az 8 karakter)<span class="pw"><input type="password" id="pNew" autocomplete="new-password" minlength="8" required><button type="button" class="eye">Göster</button></span></label>`,
+  "Şifreyi değiştir", async()=>{
+    const r=await api("sifre","POST",{eski:$("pOld").value,yeni:$("pNew").value});
+    if(!r.ok){ $("acctErr").textContent=r.error==="yanlis"?"Mevcut şifre hatalı.":(ERR[r.error]||"Bir sorun oldu."); return; }
+    $("acctDlg").close(); toast("Şifren değiştirildi. ✅");
+  });
+$("aDel").onclick=()=>acctDialog("🗑️ Hesabımı sil","Hesabın, tüm sohbetlerin, planların ve öğrettiklerin kalıcı olarak silinir. Bu işlem geri alınamaz.",
+  `<label>Onaylamak için şifreni yaz<span class="pw"><input type="password" id="pDel" autocomplete="current-password" required><button type="button" class="eye">Göster</button></span></label>`,
+  "Hesabımı kalıcı olarak sil", async()=>{
+    const r=await api("sil","POST",{sifre:$("pDel").value});
+    if(!r.ok){ $("acctErr").textContent=r.error==="yanlis"?"Şifre hatalı.":(ERR[r.error]||"Bir sorun oldu."); return; }
+    location.reload();
+  });
+window.addEventListener("pagehide",()=>{ if(account) flushChats(); });
+renderAccount();
 renderChats(); renderRules(); syncSend(); syncVoiceBtn(); refreshQuota();
 if(wide()) input.focus();
 }

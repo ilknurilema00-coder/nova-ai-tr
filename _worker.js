@@ -33,6 +33,13 @@ export default {
       }
     }
     if (url.pathname === "/api/durum") return status(request, env);
+    if (url.pathname.startsWith("/api/hesap/")) {
+      try {
+        return await account(request, env, url);
+      } catch (err) {
+        return json({ error: "sunucu", detay: String(err && err.message || err).slice(0, 200) }, 500);
+      }
+    }
     return env.ASSETS.fetch(request);
   },
 };
@@ -63,15 +70,26 @@ async function setCount(env, key, value) {
   memoryCounts.set(key, value);
 }
 
+// Giriş yapmış kullanıcının hakkı hesabına, misafirin hakkı IP'sine sayılır.
+async function quota(request, env) {
+  const user = await currentUser(request, env).catch(() => null);
+  if (user) {
+    const n = parseInt(env.USER_DAILY_LIMIT || "40", 10);
+    return { key: `rl:${today()}:u:${user.id}`, limit: Number.isFinite(n) && n > 0 ? n : 40, user };
+  }
+  return { key: visitorKey(request), limit: limitOf(env), user: null };
+}
+
 function limitOf(env) {
   const n = parseInt(env.DAILY_LIMIT || "20", 10);
   return Number.isFinite(n) && n > 0 ? n : 20;
 }
 
 async function status(request, env) {
-  const limit = limitOf(env);
-  const used = await getCount(env, visitorKey(request));
-  return json({ limit, kalan: Math.max(0, limit - used), beyin: !!env.GROQ_API_KEY });
+  const { key: qk, limit, user } = await quota(request, env);
+  const used = await getCount(env, qk);
+  return json({ limit, kalan: Math.max(0, limit - used), beyin: !!env.GROQ_API_KEY, hesap: !!env.NOVA_DB,
+    kullanici: user ? { ad: user.display, giris: user.login } : null });
 }
 
 function sameOrigin(request, url) {
@@ -134,8 +152,7 @@ async function chat(request, env, url) {
   const rules = (Array.isArray(body.rules) ? body.rules : []).slice(0, FREE_RULES).map(r => clean(r, 200)).filter(Boolean);
   const ataturk = !!body.ataturk;
 
-  const limit = limitOf(env);
-  const key = visitorKey(request);
+  const { key, limit } = await quota(request, env);
   const used = await getCount(env, key);
   if (used >= limit) return json({ error: "limit", limit, kalan: 0 }, 429);
 
@@ -261,8 +278,7 @@ async function plan(request, env, url) {
     guclu: clean(b.guclu, 300), zayif: clean(b.zayif, 300), notlar: clean(b.notlar, 300),
   };
 
-  const limit = limitOf(env);
-  const key = visitorKey(request);
+  const { key, limit } = await quota(request, env);
   const used = await getCount(env, key);
   if (used >= limit) return json({ error: "limit", limit, kalan: 0 }, 429);
 
@@ -433,4 +449,177 @@ function webPrompt(web) {
     "\nKaynaklar:",
     ...web.sources.map((s, i) => `[${i + 1}] ${s.title}${s.site ? " — " + s.site : ""}${s.date ? " (" + s.date + ")" : ""}${s.snippet ? "\n    " + s.snippet : ""}`),
   ].join("\n");
+}
+
+// ---------------------------------------------------------------------------
+// HESAPLAR: kullanıcı adı ya da e-posta + şifre. Veriler Cloudflare D1'de (NOVA_DB).
+// Şifreler PBKDF2-SHA256 ile tuzlanıp saklanır; oturum çerezi HttpOnly + Secure.
+// ---------------------------------------------------------------------------
+const SESSION_DAYS = 60;
+const COOKIE = "nova_s";
+let schemaReady = false;
+
+async function ensureSchema(db) {
+  if (schemaReady) return;
+  await db.batch([
+    db.prepare("CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, login TEXT UNIQUE NOT NULL, display TEXT, pass TEXT NOT NULL, salt TEXT NOT NULL, created INTEGER NOT NULL)"),
+    db.prepare("CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, user_id TEXT NOT NULL, expires INTEGER NOT NULL)"),
+    db.prepare("CREATE TABLE IF NOT EXISTS chats (user_id TEXT NOT NULL, id TEXT NOT NULL, title TEXT, updated INTEGER, data TEXT, PRIMARY KEY (user_id, id))"),
+    db.prepare("CREATE TABLE IF NOT EXISTS userdata (user_id TEXT NOT NULL, key TEXT NOT NULL, value TEXT, updated INTEGER, PRIMARY KEY (user_id, key))"),
+  ]);
+  schemaReady = true;
+}
+
+const b64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf)));
+const rand = n => b64(crypto.getRandomValues(new Uint8Array(n))).replace(/[+/=]/g, c => ({ "+": "-", "/": "_", "=": "" }[c]));
+async function sha256(text) { return b64(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text))); }
+async function hashPassword(password, salt) {
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: new TextEncoder().encode(salt), iterations: 100000 }, key, 256);
+  return b64(bits);
+}
+function safeEqual(a, b) { if (a.length !== b.length) return false; let r = 0; for (let i = 0; i < a.length; i++) r |= a.charCodeAt(i) ^ b.charCodeAt(i); return r === 0; }
+
+function readCookie(request, name) {
+  const m = (request.headers.get("cookie") || "").match(new RegExp("(?:^|;\\s*)" + name + "=([^;]+)"));
+  return m ? m[1] : "";
+}
+function sessionCookie(token, maxAge) {
+  return `${COOKIE}=${token}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${maxAge}`;
+}
+
+async function currentUser(request, env) {
+  if (!env.NOVA_DB) return null;
+  const token = readCookie(request, COOKIE);
+  if (!token) return null;
+  await ensureSchema(env.NOVA_DB);
+  return await env.NOVA_DB.prepare("SELECT u.id, u.login, u.display FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token = ? AND s.expires > ?")
+    .bind(await sha256(token), Date.now()).first();
+}
+
+function normLogin(raw) {
+  // Türkçe I/İ/ı farkı giriş yaparken sorun çıkarmasın: hepsi "i" sayılır.
+  const v = String(raw || "").trim().normalize("NFC").replace(/[İIı]/g, "i").toLowerCase();
+  if (v.includes("@")) return /^[^\s@]{1,64}@[^\s@]{1,190}\.[a-z]{2,24}$/i.test(v) ? { login: v, email: true } : null;
+  return /^[a-z0-9çğıöşü._-]{3,24}$/.test(v) ? { login: v, email: false } : null;
+}
+
+async function tooManyFailures(env, request) {
+  if (!env.NOVA_KV) return false;
+  const k = `lf:${today()}:${request.headers.get("cf-connecting-ip") || "yerel"}`;
+  return parseInt((await env.NOVA_KV.get(k)) || "0", 10) >= 30;
+}
+async function noteFailure(env, request) {
+  if (!env.NOVA_KV) return;
+  const k = `lf:${today()}:${request.headers.get("cf-connecting-ip") || "yerel"}`;
+  await env.NOVA_KV.put(k, String(parseInt((await env.NOVA_KV.get(k)) || "0", 10) + 1), { expirationTtl: 60 * 60 * 26 });
+}
+
+async function startSession(env, userId) {
+  const token = rand(32);
+  await env.NOVA_DB.prepare("INSERT INTO sessions (token, user_id, expires) VALUES (?, ?, ?)").bind(await sha256(token), userId, Date.now() + SESSION_DAYS * 864e5).run();
+  return sessionCookie(token, SESSION_DAYS * 86400);
+}
+
+async function account(request, env, url) {
+  if (!env.NOVA_DB) return json({ error: "db_yok" }, 503);
+  if (request.method !== "GET" && !sameOrigin(request, url)) return json({ error: "izin" }, 403);
+  const db = env.NOVA_DB;
+  await ensureSchema(db);
+  const action = url.pathname.slice("/api/hesap/".length);
+  let body = {};
+  if (request.method !== "GET" && request.method !== "DELETE") { try { body = await request.json(); } catch { body = {}; } }
+
+  // ---- kayıt / giriş / çıkış ----
+  if (action === "kayit" && request.method === "POST") {
+    if (await tooManyFailures(env, request)) return json({ error: "cok_deneme" }, 429);
+    const id = normLogin(body.giris);
+    if (!id) return json({ error: "giris_gecersiz" }, 400);
+    const pass = String(body.sifre || "");
+    if (pass.length < 8 || pass.length > 200) return json({ error: "sifre_kisa" }, 400);
+    const display = String(body.ad || "").trim().slice(0, 40) || (id.email ? id.login.split("@")[0] : id.login);
+    const exists = await db.prepare("SELECT 1 FROM users WHERE login = ?").bind(id.login).first();
+    if (exists) { await noteFailure(env, request); return json({ error: "zaten_var" }, 409); }
+    const userId = rand(12), salt = rand(16);
+    await db.prepare("INSERT INTO users (id, login, display, pass, salt, created) VALUES (?, ?, ?, ?, ?, ?)")
+      .bind(userId, id.login, display, await hashPassword(pass, salt), salt, Date.now()).run();
+    return json({ ok: true, kullanici: { ad: display, giris: id.login } }, 200, { "set-cookie": await startSession(env, userId) });
+  }
+  if (action === "giris" && request.method === "POST") {
+    if (await tooManyFailures(env, request)) return json({ error: "cok_deneme" }, 429);
+    const id = normLogin(body.giris);
+    const u = id && await db.prepare("SELECT id, login, display, pass, salt FROM users WHERE login = ?").bind(id.login).first();
+    const ok = u && safeEqual(await hashPassword(String(body.sifre || ""), u.salt), u.pass);
+    if (!ok) { await noteFailure(env, request); return json({ error: "yanlis" }, 401); }
+    await db.prepare("DELETE FROM sessions WHERE user_id = ? AND expires < ?").bind(u.id, Date.now()).run();
+    return json({ ok: true, kullanici: { ad: u.display, giris: u.login } }, 200, { "set-cookie": await startSession(env, u.id) });
+  }
+  if (action === "cikis" && request.method === "POST") {
+    const token = readCookie(request, COOKIE);
+    if (token) await db.prepare("DELETE FROM sessions WHERE token = ?").bind(await sha256(token)).run();
+    return json({ ok: true }, 200, { "set-cookie": sessionCookie("", 0) });
+  }
+
+  // ---- buradan sonrası giriş ister ----
+  const user = await currentUser(request, env);
+  if (!user) return json({ error: "oturum_yok" }, 401);
+
+  if (action === "ben" && request.method === "GET") {
+    const [chats, data] = await Promise.all([
+      db.prepare("SELECT id, title, updated, data FROM chats WHERE user_id = ? ORDER BY updated DESC LIMIT 200").bind(user.id).all(),
+      db.prepare("SELECT key, value FROM userdata WHERE user_id = ?").bind(user.id).all(),
+    ]);
+    const extra = {};
+    for (const r of data.results || []) { try { extra[r.key] = JSON.parse(r.value); } catch {} }
+    return json({ kullanici: { ad: user.display, giris: user.login },
+      sohbetler: (chats.results || []).map(r => { let m = []; try { m = JSON.parse(r.data); } catch {} return { id: r.id, title: r.title, updated: r.updated, messages: m }; }),
+      veri: extra });
+  }
+  if (action === "sohbet" && request.method === "PUT") {
+    const id = String(body.id || "").slice(0, 40);
+    if (!/^[a-z0-9]{4,40}$/i.test(id)) return json({ error: "istek" }, 400);
+    const messages = Array.isArray(body.messages) ? body.messages.slice(-80) : [];
+    const data = JSON.stringify(messages);
+    if (data.length > 400000) return json({ error: "cok_buyuk" }, 413);
+    const count = await db.prepare("SELECT COUNT(*) AS n FROM chats WHERE user_id = ?").bind(user.id).first();
+    if (count && count.n >= 300) {
+      await db.prepare("DELETE FROM chats WHERE user_id = ? AND id = (SELECT id FROM chats WHERE user_id = ? ORDER BY updated ASC LIMIT 1)").bind(user.id, user.id).run();
+    }
+    await db.prepare("INSERT INTO chats (user_id, id, title, updated, data) VALUES (?, ?, ?, ?, ?) ON CONFLICT(user_id, id) DO UPDATE SET title = excluded.title, updated = excluded.updated, data = excluded.data")
+      .bind(user.id, id, String(body.title || "Sohbet").slice(0, 80), Number(body.updated) || Date.now(), data).run();
+    return json({ ok: true });
+  }
+  if (action === "sohbet" && request.method === "DELETE") {
+    await db.prepare("DELETE FROM chats WHERE user_id = ? AND id = ?").bind(user.id, String(url.searchParams.get("id") || "")).run();
+    return json({ ok: true });
+  }
+  if (action === "veri" && request.method === "PUT") {
+    const key = String(body.anahtar || "");
+    if (!["rules", "plans", "planCur", "voice", "web"].includes(key)) return json({ error: "istek" }, 400);
+    const value = JSON.stringify(body.deger === undefined ? null : body.deger);
+    if (value.length > 300000) return json({ error: "cok_buyuk" }, 413);
+    await db.prepare("INSERT INTO userdata (user_id, key, value, updated) VALUES (?, ?, ?, ?) ON CONFLICT(user_id, key) DO UPDATE SET value = excluded.value, updated = excluded.updated")
+      .bind(user.id, key, value, Date.now()).run();
+    return json({ ok: true });
+  }
+  if (action === "sifre" && request.method === "POST") {
+    const u = await db.prepare("SELECT pass, salt FROM users WHERE id = ?").bind(user.id).first();
+    if (!safeEqual(await hashPassword(String(body.eski || ""), u.salt), u.pass)) { await noteFailure(env, request); return json({ error: "yanlis" }, 401); }
+    const pass = String(body.yeni || "");
+    if (pass.length < 8 || pass.length > 200) return json({ error: "sifre_kisa" }, 400);
+    const salt = rand(16);
+    await db.batch([
+      db.prepare("UPDATE users SET pass = ?, salt = ? WHERE id = ?").bind(await hashPassword(pass, salt), salt, user.id),
+      db.prepare("DELETE FROM sessions WHERE user_id = ?").bind(user.id),
+    ]);
+    return json({ ok: true }, 200, { "set-cookie": await startSession(env, user.id) });
+  }
+  if (action === "sil" && request.method === "POST") {
+    const u = await db.prepare("SELECT pass, salt FROM users WHERE id = ?").bind(user.id).first();
+    if (!safeEqual(await hashPassword(String(body.sifre || ""), u.salt), u.pass)) { await noteFailure(env, request); return json({ error: "yanlis" }, 401); }
+    await db.batch(["chats", "userdata", "sessions"].map(t => db.prepare(`DELETE FROM ${t} WHERE user_id = ?`).bind(user.id))
+      .concat(db.prepare("DELETE FROM users WHERE id = ?").bind(user.id)));
+    return json({ ok: true }, 200, { "set-cookie": sessionCookie("", 0) });
+  }
+  return json({ error: "bulunamadi" }, 404);
 }
