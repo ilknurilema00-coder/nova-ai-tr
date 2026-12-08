@@ -953,14 +953,23 @@ async function account(request, env, url) {
 // İnternete bakmak gerekiyor mu? Önce anahtar kelimeler, emin olamazsak küçük ve çok hızlı bir model karar verir.
 // ---------------------------------------------------------------------------
 const WEB_HINT_RE = /(bakan|başkan|baskan|başbakan|cumhurbaşkan|teknik direktör|antrenör|ceo\b|genel müdür|vali\b|rektör|şampiyon|kim kazandı|şu anki|şimdiki|mevcut|hâlâ|hala\b|son durum|bugün|bugun|yarın|yarin|şu an|şuan|şimdi|güncel|guncel|son dakika|haber|gündem|gundem|fiyat|kaç tl|kac tl|kaç lira|dolar|euro|avro|sterlin|döviz|doviz|kuru?\b|altın|borsa|bist|hisse|bitcoin|kripto|hava durumu|havası|havasi|hava nasıl|yağmur|yagmur|maç|mac\b|skor|puan durumu|kim kazandı|seçim|secim|deprem|zam\b|asgari ücret|enflasyon|faiz|açıklandı|aciklandi|tatil mi|vizyon|en son|en yeni|202[5-9]|uçuş|ucus|uçak|ucak|sefer|tren|otobüs|nöbetçi|kaçta|bilet|trafik)/i;
+// Kurum, kişi, kısaltma soruları: model bilmese bile önce internete bakılsın
+const ENTITY_RE = /(partisi|parti\b|derneği|dernek|vakfı|şirketi|holding|kulübü|grubu|örgütü|hareketi|sendikası|belediyesi|bakanlığı|kimdir|kim\b|nedir|ne demek|nerede|hakkında)/i;
+const SMALLTALK_RE = /^(merhaba|selam|naber|nasılsın|günaydın|iyi geceler|teşekkür|sağ ol|tamam|evet|hayır|ok|peki)\b/i;
 async function needsWeb(text, env) {
   if (WEB_HINT_RE.test(text)) return true;
+  const tx = String(text).trim(), words = tx.split(/\s+/).length;
+  if (!SMALLTALK_RE.test(tx) && !/```/.test(tx)) {
+    if (/\b[A-ZÇĞİÖŞÜ]{2,6}\b/.test(tx) && words <= 12) return true;          // ACP, SGK, NATO gibi kısaltmalar
+    if (ENTITY_RE.test(tx) && words <= 14) return true;                         // "X partisi", "Y kimdir"
+    if (words <= 3 && /[\p{L}]{3,}/u.test(tx)) return true;                     // "acp partisi", "tesla" gibi kısa aramalar
+  }
   const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 2500);
   try {
     const res = await fetch(GROQ_URL, { method: "POST", signal: ctl.signal,
       headers: { "content-type": "application/json", authorization: `Bearer ${env.GROQ_API_KEY}` },
       body: JSON.stringify({ model: ROUTER_MODEL, reasoning_effort: "none", max_tokens: 5, temperature: 0, messages: [
-        { role: "system", content: "Görevin yalnızca EVET ya da HAYIR yazmak. Kullanıcının mesajına doğru cevap vermek için internetten GÜNCEL bilgi gerekiyorsa EVET yaz: bugünkü/son haberler, fiyatlar, kurlar, hava, skorlar, seferler, bir kişinin ya da kurumun şu anki durumu, 2025 ve sonrası olaylar, yeni çıkan ürün/film/oyun, belirli bir yerin bilgisi (adres, açık mı, iletişim). Ayrıca belirli bir kişi, takım, şirket, kurum, ürün ya da olay hakkında güncel olabilecek somut bilgi (istatistik, sonuç, sıralama, fiyat, kim hangi görevde) isteniyorsa EVET yaz. Emin değilsen EVET yaz. Genel bilgi, ders konusu, eski tarih, tavsiye, plan, kod, yazı, çeviri, matematik, sohbet için HAYIR yaz." },
+        { role: "system", content: "Görevin yalnızca EVET ya da HAYIR yazmak. Kullanıcının mesajına doğru cevap vermek için internetten GÜNCEL bilgi gerekiyorsa EVET yaz: bugünkü/son haberler, fiyatlar, kurlar, hava, skorlar, seferler, bir kişinin ya da kurumun şu anki durumu, 2025 ve sonrası olaylar, yeni çıkan ürün/film/oyun, belirli bir yerin bilgisi (adres, açık mı, iletişim). Ayrıca belirli bir kişi, takım, şirket, kurum, ürün ya da olay hakkında güncel olabilecek somut bilgi (istatistik, sonuç, sıralama, fiyat, kim hangi görevde) isteniyorsa EVET yaz. Bilmediğin ya da az bilinen bir isim, kısaltma, kurum, parti, kişi, ürün geçiyorsa EVET yaz. Emin değilsen EVET yaz. Genel bilgi, ders konusu, eski tarih, tavsiye, plan, kod, yazı, çeviri, matematik, sohbet için HAYIR yaz." },
         { role: "user", content: String(text).slice(0, 600) }] }) });
     if (!res.ok) return true;   // karar verilemezse güvenli taraf: internete bak
     const d = await res.json();
