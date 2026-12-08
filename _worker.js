@@ -554,11 +554,18 @@ async function markets(q) {
 // Böylece NOVA kullanıcıyı siteye yönlendirmek yerine cevabı sayfanın içinden verir.
 // ---------------------------------------------------------------------------
 async function webSearch(q) {
-  const xml = await getText(`https://www.bing.com/search?q=${encodeURIComponent(q.replace(/[?!.,]+/g, " ").trim())}&format=rss&setlang=tr-TR&cc=TR&mkt=tr-TR`, 6000);
-  return xml.split("<item>").slice(1, 9).map(it => {
-    const url = tag(it, "link"); let site = ""; try { site = new URL(url).hostname.replace(/^www\./, ""); } catch {}
-    return { title: tag(it, "title"), url, site, date: "", snippet: tag(it, "description").slice(0, 220) };
-  }).filter(x => x.title && /^https:\/\//.test(x.url) && !SKIP_HOSTS.test(x.url) && onTopic(x, q));
+  const kw = keyWords(q).join(" ");
+  const run = async (term, plain) => {
+    const xml = await getText(`https://www.bing.com/search?q=${encodeURIComponent(term)}&format=rss${plain ? "" : "&setlang=tr-TR&cc=TR&mkt=tr-TR"}`, 5000);
+    return xml.split("<item>").slice(1, 9).map(it => {
+      const url = tag(it, "link"); let site = ""; try { site = new URL(url).hostname.replace(/^www\./, ""); } catch {}
+      return { title: tag(it, "title"), url, site, date: "", snippet: tag(it, "description").slice(0, 160) };
+    }).filter(x => x.title && /^https:\/\//.test(x.url) && !SKIP_HOSTS.test(x.url) && onTopic(x, q));
+  };
+  // Bing uzun doğal cümlelerde boş dönebiliyor: önce anahtar kelimelerle, olmazsa cümlenin kendisiyle ara
+  const tries = [[kw, false], [kw, true], [q.replace(/[?!.,]+/g, " ").trim(), false]].filter(t => t[0]);
+  for (const [term, plain] of tries) { try { const r = await run(term, plain); if (r.length) return r; } catch {} }
+  return [];
 }
 const SKIP_HOSTS = /(youtube\.com|youtu\.be|instagram\.com|facebook\.com|tiktok\.com|x\.com|twitter\.com|linkedin\.com|pinterest\.)/i;
 function pageText(html) {
@@ -579,8 +586,8 @@ function pageText(html) {
   return out;
 }
 const keyWords = q => [...new Set((q.toLocaleLowerCase("tr").match(/[\p{L}\p{N}]{3,}/gu) || []).filter(w => !STOP_WORDS.has(w)))];
-const STOP_WORDS = new Set(["bir", "bu", "şu", "ne", "nedir", "nasıl", "kaç", "kadar", "olacak", "oldu", "mı", "mi", "mu", "mü", "ile", "için", "ve", "veya", "da", "de", "en", "çok", "daha", "var", "yok", "bana", "söyle", "göster", "anlat", "lütfen", "hangi", "zaman", "acaba", "şimdi", "son"]);
-function relevantChunks(lines, q, max = 1300) {
+const STOP_WORDS = new Set(["bir", "bu", "şu", "ne", "nedir", "nasıl", "kaç", "kadar", "olacak", "oldu", "mı", "mi", "mu", "mü", "ile", "için", "ve", "veya", "da", "de", "en", "çok", "daha", "var", "yok", "bana", "söyle", "göster", "anlat", "lütfen", "hangi", "zaman", "acaba", "şimdi", "son", "gece", "bugün", "bugünkü", "yarın", "hangisi", "hangileri", "neler", "nerede", "kim", "kimdir", "güncel", "şuan", "anki", "bilgi", "bilgileri", "söyler", "misin", "musun"]);
+function relevantChunks(lines, q, max = 900) {
   const words = keyWords(q).map(w => w.slice(0, Math.max(4, w.length - 2)));
   if (!words.length) return "";
   const scored = lines.map((l, i) => { const low = l.toLocaleLowerCase("tr"); let hit = 0; for (const w of words) if (low.includes(w)) hit++; let sc = hit * 2; if (/\d/.test(l)) sc += 1; if (l.length > 400) sc -= 1; return { i, sc, hit, l: l.slice(0, 450) }; })
@@ -663,9 +670,9 @@ async function webContext(q, env) {
   // Sıra: web sonuçları (en alakalı) → haberler → Vikipedi. Haber ağırlıklı sorularda haberler önce.
   const newsFirst = NEWS_HINT_RE.test(q) || wantSport;
   const ordered = newsFirst ? [...(n || []).slice(0, 4), ...(ws || []), ...(n || []).slice(4), ...(w || [])] : [...(ws || []), ...(n || []), ...(w || [])];
-  for (const s of ordered) if (sources.length < 9 && !sources.some(x => x.url === s.url)) sources.push(s);
+  for (const s of ordered) if (sources.length < 7 && !sources.some(x => x.url === s.url)) sources.push(s);
   // Hazır veriyle cevaplanmayan sorularda en iyi sayfaları açıp içini oku
-  if (!structured || !facts.length) await readPages(sources.filter(s => !s.read && s.site !== "Yahoo Finance"), q, 4);
+  if (!structured || !facts.length) await readPages(sources.filter(s => !s.read && s.site !== "Yahoo Finance"), q, 3);
   const readCount = sources.filter(s => s.read).length;
   // Sayfalardan yeterli içerik çıkmadıysa Groq'un kendi web aramasıyla destekle
   if (!facts.length && readCount < 2) {
