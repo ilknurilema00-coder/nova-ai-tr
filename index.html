@@ -210,6 +210,61 @@ dialog::backdrop{background:#000a}
 .linkish{align-self:flex-start;border:0;background:none;color:var(--holo);font-size:14px;padding:0;text-decoration:underline;cursor:pointer}
 .reccode{font:700 clamp(18px,4.5vw,24px)/1.3 ui-monospace,Consolas,monospace;letter-spacing:1px;text-align:center;padding:16px;border-radius:14px;border:2px dashed var(--holo);background:#081226;color:var(--ink);user-select:all;overflow-wrap:anywhere}
 .toast{position:fixed;left:50%;top:18px;transform:translateX(-50%);z-index:30;background:#0f2a4a;border:1px solid var(--holo);color:var(--ink);border-radius:12px;padding:10px 16px;font-size:14.5px;box-shadow:0 10px 30px #0009;max-width:min(520px,92vw)}
+/* ---- not defteri ---- */
+.notes{height:100%;overflow:hidden;display:flex;flex-direction:column}
+.notes .top{display:none}
+.nwrap{flex:1;min-height:0;display:grid;grid-template-columns:230px minmax(0,1fr)}
+.nlist{border-right:1px solid var(--line);padding:16px 12px;display:flex;flex-direction:column;gap:8px;overflow:auto}
+#nbooks{display:flex;flex-direction:column;gap:4px}
+.nb{display:flex;align-items:center;border-radius:10px}
+.nb button{flex:1;min-height:42px;background:none;border:0;text-align:left;padding:0 10px;color:#c9d7ef;font-size:14.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nb small{color:var(--mute);font-size:12px;padding-right:8px;white-space:nowrap}
+.nb.on,.nb:hover{background:#12203b}.nb.on button{color:var(--ink)}
+.nsave{font-size:12.5px;margin:6px 4px 0}
+.neditor{min-width:0;display:flex;flex-direction:column;overflow:hidden}
+.nhead{display:flex;align-items:center;gap:10px;padding:12px 18px 6px}
+.ntitle{flex:1;min-width:0;background:none;border:0;border-bottom:1px dashed transparent;font:600 22px Sora,sans-serif;color:var(--ink);padding:4px 2px}
+.ntitle:focus{outline:0;border-bottom-color:var(--holo)}
+.nstate{font-size:12.5px;color:var(--mute);white-space:nowrap}
+.ntools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:6px 18px 10px;border-bottom:1px solid var(--line)}
+.seg2{display:flex;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#081226}
+.seg2 button{border:0;background:none;min-height:38px;min-width:38px;padding:0 10px;font-size:14px;color:#c9d7ef}
+.seg2 button+button{border-left:1px solid var(--line)}
+.seg2 button.on{background:#14335c;color:#fff}
+#nSize button:nth-child(1){font-size:10px}#nSize button:nth-child(3){font-size:18px}
+.swatches{display:flex;gap:6px}
+.swatches button{width:28px;height:28px;border-radius:50%;border:2px solid #0000;box-shadow:inset 0 0 0 2px #0006}
+.swatches button.on{border-color:#fff}
+#nPaper{min-height:38px;border-radius:12px;border:1px solid var(--line);background:#081226;color:#c9d7ef;padding:0 8px;font-size:14px}
+.pagebox{flex:1;min-height:0;overflow:auto;padding:18px;background:#070e1d}
+.paper{--u:1px;position:relative;width:min(100%,860px);aspect-ratio:1000/1414;margin:0 auto;background-color:#fffdf6;border-radius:6px;box-shadow:0 10px 40px #000a;overflow:hidden}
+.paper.lined{background-image:linear-gradient(90deg,transparent calc(var(--u)*86),#f3a7a7 calc(var(--u)*86),#f3a7a7 calc(var(--u)*88),transparent calc(var(--u)*88)),repeating-linear-gradient(transparent 0 calc(var(--u)*(44*1 - 2)),#b9d3f0 calc(var(--u)*(44*1 - 2)) calc(var(--u)*44));background-position:0 0,0 calc(var(--u)*90)}
+.paper.grid{background-image:linear-gradient(#d6e3f3 1px,transparent 1px),linear-gradient(90deg,#d6e3f3 1px,transparent 1px);background-size:calc(var(--u)*44) calc(var(--u)*44)}
+.paper.dots{background-image:radial-gradient(#b9c6d8 calc(var(--u)*2.2),transparent calc(var(--u)*2.6));background-size:calc(var(--u)*44) calc(var(--u)*44)}
+.ntext{position:absolute;inset:0;width:100%;height:100%;resize:none;border:0;outline:0;background:none;color:#1d2433;font:400 calc(var(--u)*27)/calc(var(--u)*44) "Manrope",system-ui,sans-serif;padding:calc(var(--u)*90 + var(--u)*6) calc(var(--u)*50) calc(var(--u)*40) calc(var(--u)*110)}
+.paper:not(.lined) .ntext{padding-left:calc(var(--u)*50)}
+.ntext::placeholder{color:#9aa6b8}
+.ink{position:absolute;inset:0;width:100%;height:100%;touch-action:none;pointer-events:none}
+.paper.draw .ink{pointer-events:auto;cursor:crosshair}
+.paper.draw.erase .ink{cursor:cell}
+.paper.draw .ntext{pointer-events:none}
+.npager{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px;padding:10px 12px 14px;border-top:1px solid var(--line)}
+.npager .btn{min-height:40px;font-size:14px}
+.npager span{min-width:110px;text-align:center;color:var(--mute);font-size:14px}
+.nempty{margin:auto;text-align:center;color:var(--mute);padding:30px}
+@media(max-width:820px){
+  .notes .top{display:flex}
+  .nwrap{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
+  .nlist{border-right:0;border-bottom:1px solid var(--line);flex-direction:row;overflow-x:auto;padding:8px 10px;align-items:center}
+  .nlist .btn{flex:none;min-height:38px}
+  #nbooks{flex-direction:row}
+  .nb small,.nsave{display:none}
+  .nb button{min-height:38px}
+  .nhead{padding:8px 12px 2px}.ntitle{font-size:18px}
+  .ntools{padding:6px 10px 8px;gap:6px}
+  .seg2 button{min-height:36px;min-width:36px;padding:0 8px;font-size:13px}
+  .pagebox{padding:10px}
+}
 /* ---- v2: çalışma planı ---- */
 .planner{height:100%;overflow:auto;padding:0 0 40px}
 .planner .top{display:none}
@@ -310,6 +365,7 @@ dialog::backdrop{background:#000a}
     <div class="nav">
       <button class="btn primary" id="newChat" type="button">＋ Yeni sohbet</button>
       <button class="btn" id="planNav" type="button">📚 Çalışma Planı</button>
+      <button class="btn" id="noteNav" type="button">📒 Not Defteri</button>
     </div>
     <div class="label">Sohbetler</div>
     <input class="search" id="chatSearch" type="search" placeholder="Sohbetlerde ara…" aria-label="Sohbetlerde ara">
@@ -359,6 +415,48 @@ dialog::backdrop{background:#000a}
       <div class="hint" id="hint">NOVA yanılabilir; önemli bilgileri kontrol et. Enter: gönder · Shift+Enter: yeni satır · <a href="/gizlilik" style="color:#8ea3c4">Gizlilik ve kullanım</a> · <a href="#" id="fbLink" style="color:#8ea3c4">Geri bildirim</a></div>
     </div>
   </main>
+  <section class="notes" id="notesView" hidden aria-label="Not defteri">
+    <div class="top"><button class="menu" id="menuBtn3" type="button" aria-label="Menüyü aç">☰</button><b style="font-family:Sora">Not Defteri</b></div>
+    <div class="nwrap">
+      <div class="nlist">
+        <button class="btn primary" id="newNote" type="button">＋ Yeni defter</button>
+        <div id="nbooks"></div>
+        <p class="muted nsave" id="nStoreNote"></p>
+      </div>
+      <div class="neditor" id="neditor">
+        <div class="nhead">
+          <input class="ntitle" id="nTitle" maxlength="80" aria-label="Defter adı" placeholder="Defter adı">
+          <span class="nstate" id="nState"></span>
+        </div>
+        <div class="ntools" role="toolbar" aria-label="Kalem araçları">
+          <div class="seg2" id="nTool">
+            <button type="button" data-t="text" title="Klavyeyle yaz">⌨️ Yaz</button>
+            <button type="button" data-t="pen" title="Kalem">✏️ Kalem</button>
+            <button type="button" data-t="hl" title="Fosforlu kalem">🖍️ Fosforlu</button>
+            <button type="button" data-t="eraser" title="Silgi">🧽 Silgi</button>
+          </div>
+          <div class="swatches" id="nColors"></div>
+          <div class="seg2" id="nSize"><button type="button" data-s="1" title="İnce">•</button><button type="button" data-s="2" title="Orta">●</button><button type="button" data-s="3" title="Kalın">⬤</button></div>
+          <div class="seg2"><button type="button" id="nUndo" title="Geri al">↶</button><button type="button" id="nRedo" title="Yinele">↷</button></div>
+          <select id="nPaper" aria-label="Kağıt türü"><option value="lined">📃 Çizgili</option><option value="grid">🔲 Kareli</option><option value="dots">⋯ Noktalı</option><option value="plain">⬜ Düz</option></select>
+          <div class="seg2"><button type="button" id="nAsk" title="Bu sayfayı NOVA'ya sor">✨ NOVA'ya sor</button><button type="button" id="nPng" title="Sayfayı resim olarak indir">⬇ İndir</button><button type="button" id="nDel" title="Defteri sil">🗑️</button></div>
+        </div>
+        <div class="pagebox" id="pageBox">
+          <div class="paper lined" id="paper">
+            <textarea class="ntext" id="nText" spellcheck="true" aria-label="Sayfa metni" placeholder="Buraya yazmaya başla… Kalemle yazmak için ✏️ Kalem'i seç."></textarea>
+            <canvas class="ink" id="nInk" aria-label="El yazısı alanı"></canvas>
+          </div>
+        </div>
+        <div class="npager">
+          <button class="btn" type="button" id="nPrev" aria-label="Önceki sayfa">◀</button>
+          <span id="nPageNo">Sayfa 1 / 1</span>
+          <button class="btn" type="button" id="nNext" aria-label="Sonraki sayfa">▶</button>
+          <button class="btn" type="button" id="nAddPage">＋ Yeni sayfa</button>
+          <button class="btn" type="button" id="nDelPage">Sayfayı sil</button>
+        </div>
+      </div>
+    </div>
+  </section>
   <section class="planner" id="planner" hidden aria-label="Çalışma planı">
     <div class="top"><button class="menu" id="menuBtn2" type="button" aria-label="Menüyü aç">☰</button><b style="font-family:Sora">Çalışma Planı</b></div>
     <div class="pwrap">
@@ -864,15 +962,17 @@ const dayName=iso=>new Date(iso+"T12:00:00").toLocaleDateString("tr-TR",{weekday
 const TUR={konu:"📖 Konu",soru:"✍️ Soru",tekrar:"🔁 Tekrar",deneme:"📝 Deneme"};
 
 function showView(v){
-  const plan=v==="plan";
-  planner.hidden=!plan; main.hidden=plan;
-  $("planNav").classList.toggle("on",plan);
-  if(plan){ stopSpeech(); renderPlanner(); if(location.hash!=="#plan") history.replaceState(null,"","#plan"); }
+  const plan=v==="plan", note=v==="not";
+  planner.hidden=!plan; $("notesView").hidden=!note; main.hidden=plan||note;
+  $("planNav").classList.toggle("on",plan); $("noteNav").classList.toggle("on",note);
+  if(plan||note) stopSpeech();
+  if(plan){ renderPlanner(); if(location.hash!=="#plan") history.replaceState(null,"","#plan"); }
+  else if(note){ openNotes(); if(location.hash!=="#not") history.replaceState(null,"","#not"); }
   else if(location.hash) history.replaceState(null,"",location.pathname);
 }
 $("planNav").onclick=()=>{ showView("plan"); app.classList.remove("drawer"); };
 planner.addEventListener("click",e=>{ if(!e.target.closest("#menuBtn2")) app.classList.remove("drawer"); });
-window.addEventListener("hashchange",()=>showView(location.hash==="#plan"?"plan":"chat"));
+window.addEventListener("hashchange",()=>showView(location.hash==="#plan"?"plan":location.hash==="#not"?"not":"chat"));
 $("newPlan").onclick=()=>{ planCur=null; savePlans(); renderPlanner(); };
 
 function renderPlanList(){
@@ -1134,6 +1234,17 @@ async function loadAccount(justLoggedIn=false){
     ["nova.chats","nova.rules","nova.plans","nova.plan.cur"].forEach(k=>{ try{ localStorage.removeItem(k); }catch(e){} });
     if(moved) setTimeout(()=>toast(`Bu cihazdaki ${moved} sohbetin hesabına taşındı. ✅`),justLoggedIn?3800:0);
   }
+  // Misafir defterlerini hesaba taşı
+  const guestNotes=LS.get("nova.notes",[]);
+  notesLoaded=false; notes=[]; nSynced.clear();
+  if(guestNotes.length){
+    const r=await api("notlar"); const mine=r.ok&&Array.isArray(r.notlar)?r.notlar:[];
+    for(const n of mine) nSynced.set(n.id,JSON.stringify([n.title,n.paper,n.pages]));
+    notes=mine.concat(guestNotes.filter(g=>!mine.some(m=>m.id===g.id)&&(g.pages||[]).some(p=>(p.text||"").trim()||(p.strokes||[]).length)));
+    notesLoaded=true; saveNotes();
+    try{ localStorage.removeItem("nova.notes"); }catch(e){}
+  }
+  if(!$("notesView").hidden) openNotes();
   current=null; msgsEl.innerHTML=""; main.classList.add("empty");
   renderAccount(); renderChats(); renderRules(); if(!planner.hidden) renderPlanner();
   refreshQuota();
@@ -1196,6 +1307,256 @@ $("fbForm").onsubmit=async e=>{
   }catch(_){ err.textContent="Bağlantıda bir sorun oldu."; }
   finally{ $("fbSend").disabled=false; }
 };
+/* =====================================================================
+   NOT DEFTERİ: defterler → sayfalar; klavye + kalem (basınç, avuç reddi),
+   fosforlu kalem, silgi, geri al. Hesap varsa sunucuya, yoksa tarayıcıya kaydedilir.
+   Kalem izleri vektör olarak (1000 x 1414 birimlik sayfa üzerinde) saklanır.
+   ===================================================================== */
+const PW=1000, PH=1414;
+const PEN_COLORS=["#1d2433","#1f5fd1","#d23232","#1e9a4f","#7b3fd1","#e07b12"];
+const HL_COLORS=["#ffe14d","#7dff8a","#ff8ad8","#7fd8ff"];
+let notes=[], notesLoaded=false, noteCur=null, pageIdx=0, noteTool="text", penColor=PEN_COLORS[1], hlColor=HL_COLORS[0], penSize=2, penSeen=false;
+const undoStack=[], redoStack=[];
+const paper=$("paper"), nText=$("nText"), ink=$("nInk"), ictx=ink.getContext("2d");
+const nSynced=new Map(); let nTimer=null;
+
+async function openNotes(){
+  if(!notesLoaded){
+    if(account){
+      const r=await api("notlar");
+      notes=r.ok&&Array.isArray(r.notlar)?r.notlar:[];
+      for(const n of notes) nSynced.set(n.id,JSON.stringify([n.title,n.paper,n.pages]));
+    } else notes=LS.get("nova.notes",[]);
+    notesLoaded=true;
+  }
+  if(!notes.find(n=>n.id===noteCur)) noteCur=notes[0]?notes[0].id:null;
+  if(!noteCur) newNotebook(false);
+  renderNoteList(); loadPage();
+  $("nStoreNote").textContent=account?"Defterlerin hesabına kaydediliyor; her cihazdan ulaşabilirsin.":"Defterlerin bu tarayıcıda. Her cihazda görmek için giriş yap.";
+}
+const curNote=()=>notes.find(n=>n.id===noteCur);
+const curPage=()=>{ const n=curNote(); return n&&n.pages[pageIdx]; };
+function newNotebook(focus=true){
+  const n={id:Date.now().toString(36)+Math.random().toString(36).slice(2,6), title:"Yeni defter", updated:Date.now(), paper:"lined", pages:[{text:"",strokes:[]}]};
+  notes.unshift(n); noteCur=n.id; pageIdx=0; saveNotes();
+  if(focus){ renderNoteList(); loadPage(); setTimeout(()=>{ $("nTitle").focus(); $("nTitle").select(); },50); }
+}
+$("newNote").onclick=()=>newNotebook(true);
+$("noteNav").onclick=()=>{ showView("not"); app.classList.remove("drawer"); };
+$("menuBtn3").onclick=()=>app.classList.toggle("drawer");
+$("notesView").addEventListener("click",e=>{ if(!e.target.closest("#menuBtn3")) app.classList.remove("drawer"); });
+
+function renderNoteList(){
+  $("nbooks").innerHTML=notes.map(n=>`<div class="nb${n.id===noteCur?" on":""}" data-id="${esc(n.id)}"><button type="button">📒 ${esc(n.title||"Defter")}</button><small>${n.pages.length} sf</small></div>`).join("");
+}
+$("nbooks").addEventListener("click",e=>{ const row=e.target.closest(".nb"); if(!row) return; flushText(); noteCur=row.dataset.id; pageIdx=0; renderNoteList(); loadPage(); });
+
+/* ---------- kaydetme ---------- */
+function touchNote(){ const n=curNote(); if(n){ n.updated=Date.now(); } saveNotes(); }
+function saveNotes(){
+  $("nState").textContent="Kaydediliyor…";
+  clearTimeout(nTimer);
+  nTimer=setTimeout(async()=>{
+    if(account){
+      const ids=new Set(notes.map(n=>n.id));
+      for(const [id] of nSynced) if(!ids.has(id)){ nSynced.delete(id); api("not?id="+encodeURIComponent(id),"DELETE"); }
+      let failed=false;
+      for(const n of notes){
+        const sig=JSON.stringify([n.title,n.paper,n.pages]);
+        if(nSynced.get(n.id)===sig) continue;
+        const r=await api("not","PUT",{id:n.id,title:n.title,updated:n.updated,paper:n.paper,pages:n.pages});
+        if(r.ok) nSynced.set(n.id,sig); else { failed=true; if(r.error==="cok_buyuk") toast("Bu defter çok büyüdü; yeni bir defter açmanı öneririm."); }
+      }
+      $("nState").textContent=failed?"⚠️ Kaydedilemedi, tekrar denenecek":"✓ Kaydedildi";
+    } else {
+      try{ localStorage.setItem("nova.notes",JSON.stringify(notes)); $("nState").textContent="✓ Bu tarayıcıya kaydedildi"; }
+      catch(e){ $("nState").textContent="⚠️ Tarayıcı hafızası doldu"; toast("Tarayıcı hafızası doldu. Giriş yaparsan defterlerin hesabına kaydedilir."); }
+    }
+  },700);
+}
+window.addEventListener("pagehide",()=>{ if(account&&notesLoaded){ clearTimeout(nTimer); } });
+
+/* ---------- sayfa ---------- */
+function loadPage(){
+  const n=curNote(); if(!n) return;
+  pageIdx=Math.max(0,Math.min(pageIdx,n.pages.length-1));
+  $("nTitle").value=n.title||"";
+  $("nPaper").value=n.paper||"lined";
+  paper.className="paper "+(n.paper||"lined")+(noteTool!=="text"?" draw":"")+(noteTool==="eraser"?" erase":"");
+  nText.value=curPage().text||"";
+  $("nPageNo").textContent=`Sayfa ${pageIdx+1} / ${n.pages.length}`;
+  $("nPrev").disabled=pageIdx===0; $("nNext").disabled=pageIdx>=n.pages.length-1; $("nDelPage").disabled=n.pages.length<=1;
+  undoStack.length=0; redoStack.length=0; syncUndo();
+  sizeInk();
+}
+function flushText(){ const p=curPage(); if(p&&p.text!==nText.value){ p.text=nText.value; touchNote(); } }
+nText.addEventListener("input",()=>{ const p=curPage(); if(p){ p.text=nText.value; touchNote(); } });
+$("nTitle").addEventListener("input",()=>{ const n=curNote(); if(n){ n.title=$("nTitle").value.trim()||"Defter"; touchNote(); renderNoteList(); } });
+$("nPaper").onchange=()=>{ const n=curNote(); if(n){ n.paper=$("nPaper").value; touchNote(); loadPage(); } };
+$("nPrev").onclick=()=>{ flushText(); pageIdx--; loadPage(); };
+$("nNext").onclick=()=>{ flushText(); pageIdx++; loadPage(); };
+$("nAddPage").onclick=()=>{ flushText(); const n=curNote(); if(n.pages.length>=60){ toast("Bir defterde en fazla 60 sayfa olabilir."); return; } n.pages.splice(pageIdx+1,0,{text:"",strokes:[]}); pageIdx++; touchNote(); renderNoteList(); loadPage(); };
+$("nDelPage").onclick=e=>{
+  const n=curNote(); if(n.pages.length<=1) return;
+  if(!e.target.dataset.sure){ e.target.dataset.sure="1"; e.target.textContent="Emin misin? Tekrar bas"; setTimeout(()=>{ delete e.target.dataset.sure; e.target.textContent="Sayfayı sil"; },3500); return; }
+  delete e.target.dataset.sure; e.target.textContent="Sayfayı sil";
+  n.pages.splice(pageIdx,1); touchNote(); renderNoteList(); loadPage();
+};
+$("nDel").onclick=e=>{
+  const b=e.currentTarget;
+  if(!b.dataset.sure){ b.dataset.sure="1"; b.textContent="Defter silinsin mi? Tekrar bas"; setTimeout(()=>{ delete b.dataset.sure; b.textContent="🗑️"; },3500); return; }
+  delete b.dataset.sure; b.textContent="🗑️";
+  notes=notes.filter(x=>x.id!==noteCur); noteCur=notes[0]?notes[0].id:null; saveNotes();
+  if(!noteCur) newNotebook(false);
+  renderNoteList(); loadPage(); toast("Defter silindi.");
+};
+
+/* ---------- araçlar ---------- */
+function renderTools(){
+  document.querySelectorAll("#nTool button").forEach(b=>b.classList.toggle("on",b.dataset.t===noteTool));
+  document.querySelectorAll("#nSize button").forEach(b=>b.classList.toggle("on",+b.dataset.s===penSize));
+  const cols=noteTool==="hl"?HL_COLORS:PEN_COLORS, cur=noteTool==="hl"?hlColor:penColor;
+  $("nColors").innerHTML=(noteTool==="pen"||noteTool==="hl")?cols.map(c=>`<button type="button" data-c="${c}" class="${c===cur?"on":""}" style="background:${c}" aria-label="Renk ${c}"></button>`).join(""):"";
+  paper.classList.toggle("draw",noteTool!=="text"); paper.classList.toggle("erase",noteTool==="eraser");
+}
+$("nTool").addEventListener("click",e=>{ const b=e.target.closest("button[data-t]"); if(!b) return; noteTool=b.dataset.t; renderTools(); if(noteTool==="text") nText.focus(); });
+$("nSize").addEventListener("click",e=>{ const b=e.target.closest("button[data-s]"); if(b){ penSize=+b.dataset.s; renderTools(); } });
+$("nColors").addEventListener("click",e=>{ const b=e.target.closest("button[data-c]"); if(!b) return; if(noteTool==="hl") hlColor=b.dataset.c; else penColor=b.dataset.c; renderTools(); });
+
+/* ---------- çizim ---------- */
+let scale=1;
+function sizeInk(){
+  const r=paper.getBoundingClientRect(); if(!r.width) return;
+  const dpr=Math.min(2,window.devicePixelRatio||1);
+  ink.width=Math.round(r.width*dpr); ink.height=Math.round(r.height*dpr);
+  scale=r.width/PW*dpr;
+  paper.style.setProperty("--u",(r.width/PW)+"px");
+  redraw();
+}
+new ResizeObserver(()=>{ if(!$("notesView").hidden) sizeInk(); }).observe(paper);
+function drawStroke(s){
+  const p=s.p; if(!p||p.length<3) return;
+  ictx.save(); ictx.scale(scale,scale);
+  ictx.lineCap="round"; ictx.lineJoin="round";
+  if(s.t==="hl"){ ictx.globalAlpha=.35; ictx.globalCompositeOperation="multiply"; }
+  ictx.strokeStyle=s.c;
+  const base=s.t==="hl"?[0,10,18,28][s.w]:[0,2.2,3.6,6][s.w];
+  if(p.length===3){ ictx.fillStyle=s.c; ictx.beginPath(); ictx.arc(p[0],p[1],base*(s.t==="hl"?.5:.7),0,7); ictx.fill(); ictx.restore(); return; }
+  if(s.t==="hl"){ ictx.lineWidth=base; ictx.beginPath(); ictx.moveTo(p[0],p[1]); for(let i=3;i<p.length;i+=3) ictx.lineTo(p[i],p[i+1]); ictx.stroke(); ictx.restore(); return; }
+  for(let i=3;i<p.length;i+=3){   // basınca göre kalınlaşan çizgi
+    const pr=(p[i+2]||5)/9; ictx.lineWidth=base*(.55+pr*.9);
+    ictx.beginPath(); ictx.moveTo(p[i-3],p[i-2]); ictx.lineTo(p[i],p[i+1]); ictx.stroke();
+  }
+  ictx.restore();
+}
+function redraw(){
+  ictx.setTransform(1,0,0,1,0,0); ictx.clearRect(0,0,ink.width,ink.height);
+  const pg=curPage(); if(!pg) return;
+  for(const s of pg.strokes||[]) if(s.t==="hl") drawStroke(s);
+  for(const s of pg.strokes||[]) if(s.t!=="hl") drawStroke(s);
+}
+function toPage(e){ const r=ink.getBoundingClientRect(); return [Math.round((e.clientX-r.left)/r.width*PW), Math.round((e.clientY-r.top)/r.height*PH)]; }
+let drawing=null;
+ink.addEventListener("pointerdown",e=>{
+  if(noteTool==="text") return;
+  if(e.pointerType==="pen"){ penSeen=true; ink.style.touchAction="pan-y"; }
+  if(e.pointerType==="touch"&&penSeen) return;          // kalemle yazarken avuç/parmak dokunuşunu yok say
+  e.preventDefault(); ink.setPointerCapture(e.pointerId);
+  const [x,y]=toPage(e);
+  if(noteTool==="eraser"){ drawing={erase:true,removed:[]}; eraseAt(x,y); return; }
+  const pr=e.pointerType==="pen"&&e.pressure>0?Math.round(e.pressure*9):5;
+  drawing={s:{t:noteTool==="hl"?"hl":"pen",c:noteTool==="hl"?hlColor:penColor,w:penSize,p:[x,y,pr]}};
+  drawStroke(drawing.s);
+});
+ink.addEventListener("pointermove",e=>{
+  if(!drawing) return;
+  const evs=e.getCoalescedEvents?e.getCoalescedEvents():[e];
+  for(const ev of evs){
+    const [x,y]=toPage(ev);
+    if(drawing.erase){ eraseAt(x,y); continue; }
+    const p=drawing.s.p, lx=p[p.length-3], ly=p[p.length-2];
+    if(Math.hypot(x-lx,y-ly)<1.5) continue;                // gereksiz noktaları at (küçük kayıt)
+    const pr=ev.pointerType==="pen"&&ev.pressure>0?Math.round(ev.pressure*9):5;
+    p.push(x,y,pr);
+    drawStroke({...drawing.s,p:p.slice(-6)});
+  }
+});
+function endStroke(){
+  if(!drawing) return;
+  const pg=curPage();
+  if(drawing.erase){ if(drawing.removed.length){ undoStack.push({type:"erase",items:drawing.removed}); redoStack.length=0; touchNote(); } }
+  else { pg.strokes=pg.strokes||[]; pg.strokes.push(drawing.s); undoStack.push({type:"add",stroke:drawing.s}); redoStack.length=0; touchNote(); if(drawing.s.t==="hl") redraw(); }
+  drawing=null; syncUndo();
+}
+ink.addEventListener("pointerup",endStroke); ink.addEventListener("pointercancel",endStroke); ink.addEventListener("lostpointercapture",endStroke);
+function eraseAt(x,y){
+  const pg=curPage(); const R=[0,14,22,34][penSize]; let hit=false;
+  pg.strokes=(pg.strokes||[]).filter((s,idx)=>{
+    for(let i=0;i<s.p.length;i+=3) if(Math.hypot(s.p[i]-x,s.p[i+1]-y)<R){ drawing.removed.push({s,idx}); hit=true; return false; }
+    return true;
+  });
+  if(hit) redraw();
+}
+function syncUndo(){ $("nUndo").disabled=!undoStack.length; $("nRedo").disabled=!redoStack.length; }
+$("nUndo").onclick=()=>{
+  const a=undoStack.pop(); if(!a) return; const pg=curPage();
+  if(a.type==="add") pg.strokes=pg.strokes.filter(s=>s!==a.stroke);
+  else for(const it of a.items.slice().sort((p,q)=>p.idx-q.idx)) pg.strokes.splice(Math.min(it.idx,pg.strokes.length),0,it.s);
+  redoStack.push(a); redraw(); touchNote(); syncUndo();
+};
+$("nRedo").onclick=()=>{
+  const a=redoStack.pop(); if(!a) return; const pg=curPage();
+  if(a.type==="add") pg.strokes.push(a.stroke);
+  else { const gone=new Set(a.items.map(i=>i.s)); pg.strokes=pg.strokes.filter(s=>!gone.has(s)); }
+  undoStack.push(a); redraw(); touchNote(); syncUndo();
+};
+document.addEventListener("keydown",e=>{
+  if($("notesView").hidden||document.activeElement===nText||document.activeElement===$("nTitle")) return;
+  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="z"){ e.preventDefault(); (e.shiftKey?$("nRedo"):$("nUndo")).click(); }
+});
+
+/* ---------- sayfayı resim olarak indir ---------- */
+$("nPng").onclick=()=>{
+  flushText();
+  const n=curNote(), pg=curPage(), S=1.4, c=document.createElement("canvas"); c.width=PW*S; c.height=PH*S;
+  const g=c.getContext("2d"); g.scale(S,S); g.fillStyle="#fffdf6"; g.fillRect(0,0,PW,PH);
+  const kind=n.paper||"lined";
+  if(kind==="lined"){ g.strokeStyle="#b9d3f0"; g.lineWidth=2; for(let y=90+44;y<PH;y+=44){ g.beginPath(); g.moveTo(0,y-1); g.lineTo(PW,y-1); g.stroke(); } g.strokeStyle="#f3a7a7"; g.beginPath(); g.moveTo(87,0); g.lineTo(87,PH); g.stroke(); }
+  if(kind==="grid"){ g.strokeStyle="#d6e3f3"; g.lineWidth=1; for(let v=0;v<PW;v+=44){ g.beginPath(); g.moveTo(v,0); g.lineTo(v,PH); g.stroke(); } for(let v=0;v<PH;v+=44){ g.beginPath(); g.moveTo(0,v); g.lineTo(PW,v); g.stroke(); } }
+  if(kind==="dots"){ g.fillStyle="#b9c6d8"; for(let x=0;x<PW;x+=44) for(let y=0;y<PH;y+=44){ g.beginPath(); g.arc(x,y,2.4,0,7); g.fill(); } }
+  // yazı
+  g.fillStyle="#1d2433"; g.font='27px Manrope, system-ui, sans-serif'; g.textBaseline="alphabetic";
+  const left=kind==="lined"?110:50, maxW=PW-left-50; let y=90+6+31;
+  for(const para of (pg.text||"").split("\n")){
+    let line=""; const words=para.split(" ");
+    for(const w of words){ const t=line?line+" "+w:w; if(g.measureText(t).width>maxW&&line){ g.fillText(line,left,y); y+=44; line=w; } else line=t; }
+    g.fillText(line,left,y); y+=44; if(y>PH) break;
+  }
+  // kalem
+  const keep=[scale,ictx]; scale=1;
+  const realCtx=ictx; 
+  const drawOn=(s)=>{ const p=s.p; g.save(); g.lineCap="round"; g.lineJoin="round"; g.strokeStyle=s.c;
+    if(s.t==="hl"){ g.globalAlpha=.35; g.globalCompositeOperation="multiply"; g.lineWidth=[0,10,18,28][s.w]; g.beginPath(); g.moveTo(p[0],p[1]); for(let i=3;i<p.length;i+=3) g.lineTo(p[i],p[i+1]); g.stroke(); }
+    else for(let i=3;i<p.length;i+=3){ g.lineWidth=[0,2.2,3.6,6][s.w]*(.55+(p[i+2]||5)/9*.9); g.beginPath(); g.moveTo(p[i-3],p[i-2]); g.lineTo(p[i],p[i+1]); g.stroke(); }
+    g.restore(); };
+  for(const s of pg.strokes||[]) if(s.t==="hl") drawOn(s);
+  for(const s of pg.strokes||[]) if(s.t!=="hl") drawOn(s);
+  scale=keep[0];
+  c.toBlob(b=>{ const a=document.createElement("a"); a.href=URL.createObjectURL(b); a.download=`${(n.title||"not").replace(/[^\p{L}\p{N}]+/gu,"-")}-sayfa-${pageIdx+1}.png`; document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); },500); },"image/png");
+};
+
+/* ---------- NOVA'ya sor ---------- */
+$("nAsk").onclick=()=>{
+  flushText();
+  const t=(curPage().text||"").trim();
+  if(!t){ toast("Bu sayfada yazılı metin yok. NOVA şimdilik klavyeyle yazılan notları okuyabiliyor."); return; }
+  showView("chat"); newChat();
+  send(`Not defterimdeki şu notu özetle, en önemli noktaları vurgula ve sonunda bu konudan 3 soru sor (cevapları en sonda ver):\n\n${t.slice(0,3500)}`);
+};
+window.novaNotes={page:()=>curPage(),note:()=>curNote(),all:()=>notes};
+renderTools();
+if(location.hash==="#not") showView("not");
+
 renderChats(); renderRules(); syncSend(); syncVoiceBtn(); refreshQuota();
 if(wide()) input.focus();
 }

@@ -494,6 +494,7 @@ async function ensureSchema(db) {
     db.prepare("CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, login TEXT UNIQUE NOT NULL, display TEXT, pass TEXT NOT NULL, salt TEXT NOT NULL, created INTEGER NOT NULL)"),
     db.prepare("CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, user_id TEXT NOT NULL, expires INTEGER NOT NULL)"),
     db.prepare("CREATE TABLE IF NOT EXISTS chats (user_id TEXT NOT NULL, id TEXT NOT NULL, title TEXT, updated INTEGER, data TEXT, PRIMARY KEY (user_id, id))"),
+    db.prepare("CREATE TABLE IF NOT EXISTS notes (user_id TEXT NOT NULL, id TEXT NOT NULL, title TEXT, updated INTEGER, data TEXT, PRIMARY KEY (user_id, id))"),
     db.prepare("CREATE TABLE IF NOT EXISTS userdata (user_id TEXT NOT NULL, key TEXT NOT NULL, value TEXT, updated INTEGER, PRIMARY KEY (user_id, key))"),
   ]);
   try { await db.prepare("ALTER TABLE users ADD COLUMN recovery TEXT").run(); } catch {} // sütun zaten varsa sorun değil
@@ -648,6 +649,26 @@ async function account(request, env, url) {
     await db.prepare("DELETE FROM chats WHERE user_id = ? AND id = ?").bind(user.id, String(url.searchParams.get("id") || "")).run();
     return json({ ok: true });
   }
+  // ---- not defteri ----
+  if (action === "notlar" && request.method === "GET") {
+    const r = await db.prepare("SELECT id, title, updated, data FROM notes WHERE user_id = ? ORDER BY updated DESC LIMIT 100").bind(user.id).all();
+    return json({ notlar: (r.results || []).map(n => { let d = {}; try { d = JSON.parse(n.data); } catch {} return { id: n.id, title: n.title, updated: n.updated, ...d }; }) });
+  }
+  if (action === "not" && request.method === "PUT") {
+    const id = String(body.id || "");
+    if (!/^[a-z0-9]{4,40}$/i.test(id)) return json({ error: "istek" }, 400);
+    const data = JSON.stringify({ paper: String(body.paper || "lined").slice(0, 10), pages: Array.isArray(body.pages) ? body.pages.slice(0, 60) : [] });
+    if (data.length > 1800000) return json({ error: "cok_buyuk" }, 413);
+    const count = await db.prepare("SELECT COUNT(*) AS n FROM notes WHERE user_id = ? AND id != ?").bind(user.id, id).first();
+    if (count && count.n >= 100) return json({ error: "cok_fazla" }, 409);
+    await db.prepare("INSERT INTO notes (user_id, id, title, updated, data) VALUES (?, ?, ?, ?, ?) ON CONFLICT(user_id, id) DO UPDATE SET title = excluded.title, updated = excluded.updated, data = excluded.data")
+      .bind(user.id, id, String(body.title || "Not").slice(0, 80), Number(body.updated) || Date.now(), data).run();
+    return json({ ok: true });
+  }
+  if (action === "not" && request.method === "DELETE") {
+    await db.prepare("DELETE FROM notes WHERE user_id = ? AND id = ?").bind(user.id, String(url.searchParams.get("id") || "")).run();
+    return json({ ok: true });
+  }
   if (action === "veri" && request.method === "PUT") {
     const key = String(body.anahtar || "");
     if (!["rules", "plans", "planCur", "voice", "web"].includes(key)) return json({ error: "istek" }, 400);
@@ -677,7 +698,7 @@ async function account(request, env, url) {
   if (action === "sil" && request.method === "POST") {
     const u = await db.prepare("SELECT pass, salt FROM users WHERE id = ?").bind(user.id).first();
     if (!safeEqual(await hashPassword(String(body.sifre || ""), u.salt), u.pass)) { await noteFailure(env, request); return json({ error: "yanlis" }, 401); }
-    await db.batch(["chats", "userdata", "sessions"].map(t => db.prepare(`DELETE FROM ${t} WHERE user_id = ?`).bind(user.id))
+    await db.batch(["chats", "notes", "userdata", "sessions"].map(t => db.prepare(`DELETE FROM ${t} WHERE user_id = ?`).bind(user.id))
       .concat(db.prepare("DELETE FROM users WHERE id = ?").bind(user.id)));
     return json({ ok: true }, 200, { "set-cookie": sessionCookie("", 0) });
   }
