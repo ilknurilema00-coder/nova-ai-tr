@@ -32,13 +32,7 @@ export default {
         return json({ error: "sunucu", detay: String(err && err.message || err).slice(0, 200) }, 500);
       }
     }
-    if (url.pathname === "/api/tani-gecici") {   // GEÇİCİ teşhis; sorun bulununca silinecek
-    const q = String(url.searchParams.get("q") || "galatasaray son maçlar").slice(0, 120); const out = {};
-    for (const [k, f] of [["news", () => news(q)], ["wiki", () => wiki(q)]]) { try { const r = await f(); out[k] = r.length; } catch (e) { out[k] = "HATA " + e.message; } }
-    if (url.searchParams.get("b")) { lastBrowseErr = ""; const b = await groqBrowse(q, env); out.browse = b ? { ok: true, sources: b.sources.length, len: b.fact.length } : "HATA " + lastBrowseErr; }
-    return json(out);
-  }
-  if (url.pathname === "/api/durum") return status(request, env);
+    if (url.pathname === "/api/durum") return status(request, env);
     if (url.pathname.startsWith("/api/hesap/")) {
       try {
         return await account(request, env, url);
@@ -390,6 +384,7 @@ async function getText(url, ms = 6000, headers = {}) {
   } finally { clearTimeout(t); }
 }
 const decode = s => String(s || "").replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1").replace(/<[^>]+>/g, " ")
+  .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n)).replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)))
   .replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim();
 const tag = (xml, name) => { const m = xml.match(new RegExp(`<${name}[^>]*>([\\s\\S]*?)</${name}>`)); return m ? decode(m[1]) : ""; };
 
@@ -398,13 +393,27 @@ function searchTerms(q) {
 }
 
 async function news(q) {
-  const xml = await getText(`https://news.google.com/rss/search?q=${encodeURIComponent(searchTerms(q))}&hl=tr&gl=TR&ceid=TR:tr`);
-  return xml.split("<item>").slice(1, 11).map(it => {
+  // Önce Bing Haberler (kısa özetleriyle), olmazsa Google Haberler. Biri engellenirse diğeri devreye girer.
+  const terms = searchTerms(q);
+  const sortTrim = list => list.filter(x => x.title && /^https:\/\//.test(x.url)).sort((a, b) => (b.date || "").localeCompare(a.date || "")).slice(0, 7);
+  try {
+    const xml = await getText(`https://www.bing.com/news/search?q=${encodeURIComponent(terms)}&format=rss&setlang=tr-TR&cc=TR&mkt=tr-TR`, 6000);
+    const list = sortTrim(xml.split("<item>").slice(1, 13).map(it => {
+      const link = tag(it, "link"); const m = link.match(/[?&]url=([^&]+)/);
+      const url = m ? decodeURIComponent(m[1]) : link;
+      const d = new Date(tag(it, "pubDate"));
+      let site = tag(it, "News:Source"); try { site = site || new URL(url).hostname.replace(/^www\./, ""); } catch {}
+      return { title: tag(it, "title"), url, site, date: isNaN(d) ? "" : d.toISOString().slice(0, 10), snippet: tag(it, "description").slice(0, 300) };
+    }));
+    if (list.length) return list;
+  } catch {}
+  const xml = await getText(`https://news.google.com/rss/search?q=${encodeURIComponent(terms)}&hl=tr&gl=TR&ceid=TR:tr`);
+  return sortTrim(xml.split("<item>").slice(1, 11).map(it => {
     const full = tag(it, "title"); const site = tag(it, "source") || (full.split(" - ").pop() || "");
     const title = full.replace(new RegExp(" - " + site.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "$"), "");
     const d = new Date(tag(it, "pubDate"));
     return { title, url: tag(it, "link"), site, date: isNaN(d) ? "" : d.toISOString().slice(0, 10), snippet: "" };
-  }).filter(x => x.title && /^https:\/\//.test(x.url)).sort((a, b) => (b.date || "").localeCompare(a.date || "")).slice(0, 7);
+  }));
 }
 
 async function wiki(q) {
@@ -563,7 +572,7 @@ async function groqBrowse(q, env) {
       headers: { "content-type": "application/json", authorization: `Bearer ${env.GROQ_API_KEY}` },
       body: JSON.stringify({ model: "openai/gpt-oss-120b", reasoning_effort: "low", max_tokens: 900, temperature: 0.3, tool_choice: "required", tools: [{ type: "browser_search" }],
         messages: [{ role: "user", content: `Bugünün tarihi: ${new Date().toLocaleString("tr-TR", { timeZone: "Europe/Istanbul", dateStyle: "full", timeStyle: "short" })} (Türkiye saati). Şu soruyu internette ara ve bulduğun güncel bilgileri Türkçe, tarih ve kaynak adlarıyla kısa maddeler halinde özetle. Maç ve etkinliklerde her birinin tarihini yaz ve oynandı mı, oynanacak mı belirt; bugünden sonraki bir maçın skorunu yazma. Bulamadığın bilgiyi uydurma. Soru: ${q}` }] }) });
-    if (!res.ok) { lastBrowseErr = "http " + res.status + " " + (await res.text()).slice(0, 200); return null; }
+    if (!res.ok) { return null; }
     const data = await res.json(); const msg = data.choices && data.choices[0] && data.choices[0].message;
     const text = msg && msg.content ? msg.content.replace(/【[^】]*】/g, "").trim() : "";
     if (!text) return null;
