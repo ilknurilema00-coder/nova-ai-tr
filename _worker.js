@@ -32,7 +32,12 @@ export default {
         return json({ error: "sunucu", detay: String(err && err.message || err).slice(0, 200) }, 500);
       }
     }
-    if (url.pathname === "/api/durum") return status(request, env);
+    if (url.pathname === "/api/modeller-gecici") {   // GEÇİCİ: Groq'ta açık modelleri listeler
+    const r = await fetch("https://api.groq.com/openai/v1/models", { headers: { authorization: `Bearer ${env.GROQ_API_KEY}` } });
+    const j = await r.json().catch(() => ({}));
+    return json({ status: r.status, modeller: (j.data || []).map(m => [m.id, m.context_window, m.active]).sort() });
+  }
+  if (url.pathname === "/api/durum") return status(request, env);
     if (url.pathname.startsWith("/api/hesap/")) {
       try {
         return await account(request, env, url);
