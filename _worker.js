@@ -9,7 +9,27 @@
 
 const GROQ_URL = "https://api.groq.com/openai/v1/chat/completions";
 // Sırayla denenir: biri yoğunsa / günlük kotası dolduysa bir sonrakine geçilir.
-const MODELS = ["openai/gpt-oss-120b", "llama-3.3-70b-versatile", "openai/gpt-oss-20b", "llama-3.1-8b-instant"];
+// Groq modelleri (Aralık 2026'da açık olanlar). Biri kota/yoğunluk verirse sıradakine geçilir.
+const MODELS = ["openai/gpt-oss-120b", "qwen/qwen3.8-27b", "openai/gpt-oss-20b"];
+const ROUTER_MODEL = "qwen/qwen3.8-27b";
+function tuneFor(model, req) {
+  if (model.startsWith("openai/gpt-oss")) req.reasoning_effort = "low";
+  else if (model.startsWith("qwen/")) req.reasoning_effort = "none";   // düşünme metni cevaba karışmasın
+  return req;
+}
+// Dakikalık sınıra takılınca birkaç saniye bekleyip aynı modeli bir kez daha dene
+async function groqCall(model, req, env) {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const res = await fetch(GROQ_URL, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${env.GROQ_API_KEY}` }, body: JSON.stringify(tuneFor(model, { ...req, model })) });
+    if (res.status !== 429 || attempt) return res;
+    const ra = parseFloat(res.headers.get("retry-after") || "");
+    const body = await res.clone().text().catch(() => "");
+    if (/per day|TPD|RPD/i.test(body)) return res;                 // günlük kota: beklemek işe yaramaz
+    const m = body.match(/try again in ([\d.]+)s/i); const wait = Math.max(isNaN(ra) ? 0 : ra, m ? parseFloat(m[1]) : 0);
+    if (!wait || wait > 7) return res;
+    await new Promise(r => setTimeout(r, wait * 1000 + 250));
+  }
+}
 const FREE_RULES = 5;
 const memoryCounts = new Map(); // KV bağlanmamışsa geçici sayaç (yalnızca yedek)
 
@@ -32,18 +52,7 @@ export default {
         return json({ error: "sunucu", detay: String(err && err.message || err).slice(0, 200) }, 500);
       }
     }
-    if (url.pathname === "/api/modeller-gecici") {   // GEÇİCİ test
-    const out = {};
-    for (const [label, extra] of [["none", { reasoning_effort: "none" }], ["plain", {}]]) {
-      const t0 = Date.now();
-      const r = await fetch(GROQ_URL, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${env.GROQ_API_KEY}` },
-        body: JSON.stringify({ model: "qwen/qwen3.8-27b", max_tokens: 60, temperature: 0, ...extra, messages: [{ role: "system", content: "Yalnızca EVET ya da HAYIR yaz. İnternetten güncel bilgi gerekiyorsa EVET." }, { role: "user", content: url.searchParams.get("q") || "milli eğitim bakanı kim" }] }) });
-      const j = await r.json().catch(() => ({}));
-      out[label] = { status: r.status, ms: Date.now() - t0, content: j.choices && j.choices[0].message.content, reasoning: j.choices && (j.choices[0].message.reasoning || "").slice(0, 80), err: j.error && j.error.message, usage: j.usage && j.usage.total_tokens };
-    }
-    return json(out);
-  }
-  if (url.pathname === "/api/durum") return status(request, env);
+    if (url.pathname === "/api/durum") return status(request, env);
     if (url.pathname.startsWith("/api/hesap/")) {
       try {
         return await account(request, env, url);
@@ -233,17 +242,11 @@ async function chat(request, env, url) {
     try { web = await webContext(q.slice(0, 300), env); } catch { web = null; }
   }
   const sys = systemPrompt(rules, ataturk) + (web ? "\n\n" + webPrompt(web) : "");
-  const payload = { messages: [{ role: "system", content: sys }, ...messages], stream: true, temperature: web ? 0.2 : 0.4, max_tokens: 1600 };
+  const payload = { messages: [{ role: "system", content: sys }, ...messages], stream: true, temperature: web ? 0.2 : 0.4, max_tokens: 1400 };
 
   let upstream = null; const fails = [];
   for (const model of MODELS) {
-    const req = { ...payload, model };
-    if (model.startsWith("openai/gpt-oss")) req.reasoning_effort = "low";
-    const res = await fetch(GROQ_URL, {
-      method: "POST",
-      headers: { "content-type": "application/json", authorization: `Bearer ${env.GROQ_API_KEY}` },
-      body: JSON.stringify(req),
-    });
+    const res = await groqCall(model, payload, env);
     if (res.ok && res.body) { upstream = res; break; }
     if (res.status === 401 || res.status === 403) return json({ error: "anahtar_gecersiz" }, 503);
     try { const e = await res.json(); fails.push(model.split("/").pop() + ": " + res.status + " " + String((e.error && e.error.message) || "").replace(/org_[a-z0-9]+/gi, "org").slice(0, 160)); } catch { fails.push(model + ": " + res.status); }
@@ -353,13 +356,7 @@ async function plan(request, env, url) {
 
   const messages = [{ role: "user", content: planPrompt(o) }];
   for (const model of MODELS) {
-    const req = { model, messages, temperature: 0.4, max_tokens: o.gun > 7 ? 5000 : 3000, response_format: { type: "json_object" } };
-    if (model.startsWith("openai/gpt-oss")) req.reasoning_effort = "low";
-    const res = await fetch(GROQ_URL, {
-      method: "POST",
-      headers: { "content-type": "application/json", authorization: `Bearer ${env.GROQ_API_KEY}` },
-      body: JSON.stringify(req),
-    });
+    const res = await groqCall(model, { messages, temperature: 0.4, max_tokens: o.gun > 7 ? 5000 : 3000, response_format: { type: "json_object" } }, env);
     if (res.status === 401 || res.status === 403) return json({ error: "anahtar_gecersiz" }, 503);
     if (!res.ok) continue;
     try {
@@ -592,7 +589,7 @@ async function groqBrowse(q, env) {
       const results = (tool.search_results && tool.search_results.results) || [];
       for (const r of results) if (r.url && /^https:\/\//.test(r.url)) sources.push({ title: String(r.title || r.url).slice(0, 140), url: r.url, site: new URL(r.url).hostname.replace(/^www\./, ""), date: "", snippet: "" });
     }
-    return { fact: "Web araştırma özeti:\n" + text.slice(0, 3000), sources: sources.slice(0, 5) };
+    return { fact: "Web araştırma özeti:\n" + text.slice(0, 2200), sources: sources.slice(0, 5) };
   } catch { return null; } finally { clearTimeout(t); }
 }
 
@@ -897,7 +894,7 @@ async function needsWeb(text, env) {
   try {
     const res = await fetch(GROQ_URL, { method: "POST", signal: ctl.signal,
       headers: { "content-type": "application/json", authorization: `Bearer ${env.GROQ_API_KEY}` },
-      body: JSON.stringify({ model: "llama-3.1-8b-instant", max_tokens: 3, temperature: 0, messages: [
+      body: JSON.stringify({ model: ROUTER_MODEL, reasoning_effort: "none", max_tokens: 5, temperature: 0, messages: [
         { role: "system", content: "Görevin yalnızca EVET ya da HAYIR yazmak. Kullanıcının mesajına doğru cevap vermek için internetten GÜNCEL bilgi gerekiyorsa EVET yaz: bugünkü/son haberler, fiyatlar, kurlar, hava, skorlar, seferler, bir kişinin ya da kurumun şu anki durumu, 2025 ve sonrası olaylar, yeni çıkan ürün/film/oyun, belirli bir yerin bilgisi (adres, açık mı, iletişim). Ayrıca belirli bir kişi, takım, şirket, kurum, ürün ya da olay hakkında güncel olabilecek somut bilgi (istatistik, sonuç, sıralama, fiyat, kim hangi görevde) isteniyorsa EVET yaz. Emin değilsen EVET yaz. Genel bilgi, ders konusu, eski tarih, tavsiye, plan, kod, yazı, çeviri, matematik, sohbet için HAYIR yaz." },
         { role: "user", content: String(text).slice(0, 600) }] }) });
     if (!res.ok) return true;   // karar verilemezse güvenli taraf: internete bak
