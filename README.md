@@ -1,6 +1,8 @@
 # NOVA AI Türkiye
 
-Türkçe konuşan, sesli cevap veren ücretsiz yapay zekâ asistanı — **https://nova-ai-tr.pages.dev**
+Türkçe konuşan, sesli cevap veren ücretsiz yapay zekâ asistanı — **[nova-ai-tr.pages.dev](https://nova-ai-tr.pages.dev)**
+
+[Türkçe yapay zekâ sohbet](https://nova-ai-tr.pages.dev/turkce-yapay-zeka) · [Online Python derleyici](https://nova-ai-tr.pages.dev/online-python-derleyici) · [Online SQL](https://nova-ai-tr.pages.dev/online-sql) · [Online HTML/CSS editör](https://nova-ai-tr.pages.dev/online-html-css-editor) · [Online not defteri](https://nova-ai-tr.pages.dev/online-not-defteri) · [KPSS çalışma programı](https://nova-ai-tr.pages.dev/kpss-calisma-programi) · [YKS çalışma programı](https://nova-ai-tr.pages.dev/yks-calisma-programi) · [DGS çalışma programı](https://nova-ai-tr.pages.dev/dgs-calisma-programi) · [Borsa, altın, döviz](https://nova-ai-tr.pages.dev/borsa-altin-doviz)
 
 ## Özellikler
 - 💬 Sohbet (Groq; yoğunlukta sıradaki modele geçer), sesli okuma, mikrofonla yazma, konuşan hologram
