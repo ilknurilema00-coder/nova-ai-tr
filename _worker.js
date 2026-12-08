@@ -617,6 +617,61 @@ async function readPages(list, q, n = 4) {
   }));
 }
 
+// ---------------------------------------------------------------------------
+// RESMİ SİYASİ PARTİ KAYDI: Yargıtay Cumhuriyet Başsavcılığı'nın parti listesi ve detay sayfaları.
+// Az bilinen partiler dahil: ad, kısa ad, kuruluş tarihi, genel başkan, adres, üye sayısı.
+// ---------------------------------------------------------------------------
+let partyCache = { at: 0, list: [] };
+const trUp = s => String(s || "").replace(/i/g, "İ").replace(/ı/g, "I").toUpperCase();
+const partyKey = s => trUp(s).replace(/[^A-ZÇĞİÖŞÜ0-9 ]/g, " ").split(/\s+/).filter(w => w && !/^(VE|PARTİ|PARTI)/.test(w)).join(" ");
+async function partyList(env) {
+  if (partyCache.list.length && Date.now() - partyCache.at < 6 * 3600e3) return partyCache.list;
+  if (env && env.NOVA_KV) { try { const c = await env.NOVA_KV.get("partiler", "json"); if (c && c.list && Date.now() - c.at < 24 * 3600e3) { partyCache = c; return c.list; } } catch {} }
+  const html = await getText("https://www.yargitaycb.gov.tr/sipars", 9000, { "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0 Safari/537.36" });
+  const list = [];
+  const re = /href="https:\/\/www\.yargitaycb\.gov\.tr\/sipar\/(\d+)" title="([^"]+)">[\s\S]*?<\/a>\s*<\/td>\s*<td[^>]*>([^<]*)<\/td>\s*<td[^>]*>\s*([\d.]+)\s*<\/td>/g;
+  for (const m of html.matchAll(re)) list.push({ id: m[1], ad: decode(m[2]), kisa: decode(m[3]), kurulus: m[4] });
+  if (list.length > 20) {
+    partyCache = { at: Date.now(), list };
+    if (env && env.NOVA_KV) { try { await env.NOVA_KV.put("partiler", JSON.stringify(partyCache), { expirationTtl: 86400 }); } catch {} }
+  }
+  return list;
+}
+async function partyRegistry(q, env) {
+  const words = q.split(/\s+/).length;
+  const acr = (q.match(/\b[A-Za-zÇĞİÖŞÜçğıöşü]{2,6}\b/g) || []).map(trUp);
+  if (!/parti/i.test(q) && !(words <= 4 && acr.length)) return null;
+  const list = await partyList(env);
+  if (!list.length) return null;
+  const qk = partyKey(q);
+  // 1) Tam ad eşleşmesi ("ve" ve "partisi" farkları yok sayılır)  2) Kısa ad eşleşmesi (ACP, CHP...)
+  let hits = list.filter(p => { const k = partyKey(p.ad); return k && (` ${qk} `).includes(` ${k} `); });
+  // Aynı soruda hem "Anadolu Cumhuriyet" hem "Cumhuriyet" eşleşirse kısa olanı (diğerinin içinde geçeni) at
+  hits = hits.filter(p => !hits.some(o => o !== p && partyKey(o.ad).length > partyKey(p.ad).length && partyKey(o.ad).includes(partyKey(p.ad))));
+  if (!hits.length) hits = list.filter(p => { const k = partyKey(p.kisa); return k && (acr.includes(k) || (` ${qk} `).includes(` ${k} `)); });
+  if (!hits.length) {   // ekli yazımlar: "anadolu cumhuriyet partisinin başkanı"
+    const pre = w => w.slice(0, Math.max(4, Math.min(6, w.length - 2)));
+    const qw = qk.split(" ").filter(w => w.length > 2 && !/^(NEDİR|KİMDİR|HAKKINDA|BİLGİ|GENEL|BAŞKAN|KİM|NE|ZAMAN|KURULDU|PARTİ)/.test(w));
+    if (qw.length >= 2) hits = list.filter(p => { const k = partyKey(p.ad).split(" "); return k.length >= 1 && qw.every(w => k.some(x => x.startsWith(pre(w)))); });
+  }
+  hits = hits.slice(0, 3);
+  if (!hits.length) return null;
+  const details = await Promise.all(hits.map(async p => {
+    try {
+      const h = await getText(`https://www.yargitaycb.gov.tr/sipar/${p.id}`, 7000, { "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0 Safari/537.36" });
+      const t = decode(h.replace(/data:image\/[^"']+/g, "").replace(/<[^>]+>/g, " | ")).replace(/(\s*\|\s*)+/g, " | ");
+      const LABELS = /^(Ad|Kısa Ad|Kuruluş Tarihi|Başkan|Tel|Adres|Üye Sayısı|YÖNETİM|:)$/;
+      const f = name => { const m = t.match(new RegExp(`\\| ${name} \\| : \\| ([^|]*?) \\|`)); const v = m ? m[1].trim() : ""; return LABELS.test(v) ? "" : v; };
+      return { ...p, baskan: f("Başkan"), adres: f("Adres"), tel: f("Tel"), uye: f("Üye Sayısı") };
+    } catch { return p; }
+  }));
+  const lines = details.map(p => `- ${p.ad}${p.kisa ? " (" + p.kisa + ")" : ""}: kuruluş tarihi ${p.kurulus}${p.baskan ? ", genel başkan " + p.baskan : ""}${p.adres ? ", genel merkez adresi " + p.adres : ""}${p.tel ? ", tel " + p.tel : ""}${p.uye ? ", kayıtlı üye sayısı " + p.uye : ""}.`);
+  return {
+    fact: `RESMİ SİYASİ PARTİ KAYDI (Yargıtay Cumhuriyet Başsavcılığı siyasi parti sicili, az önce çekildi; Türkiye'de kayıtlı ${list.length} parti var):\n${lines.join("\n")}\nBu resmi sicil kaydıdır. Sicil gecikmeli güncellenebilir: haberlerde farklı bir genel başkan geçiyorsa ikisini de söyle ve farkı belirt (ör. 'resmi sicilde X görünüyor, haberlere göre Y').`,
+    source: { title: `Yargıtay Cumhuriyet Başsavcılığı – ${details[0].ad}`, url: `https://www.yargitaycb.gov.tr/sipar/${details[0].id}`, site: "yargitaycb.gov.tr", date: "" },
+  };
+}
+
 const WMO = { 0: "açık", 1: "çoğunlukla açık", 2: "parçalı bulutlu", 3: "kapalı", 45: "sisli", 48: "kırağılı sis", 51: "hafif çisenti", 53: "çisenti", 55: "yoğun çisenti", 61: "hafif yağmurlu", 63: "yağmurlu", 65: "kuvvetli yağmurlu", 66: "dondurucu yağmur", 67: "kuvvetli dondurucu yağmur", 71: "hafif kar yağışlı", 73: "kar yağışlı", 75: "yoğun kar yağışlı", 77: "kar taneli", 80: "hafif sağanak", 81: "sağanak", 82: "şiddetli sağanak", 85: "kar sağanağı", 86: "yoğun kar sağanağı", 95: "gök gürültülü fırtına", 96: "dolu ile fırtına", 99: "şiddetli dolulu fırtına" };
 async function weather(q) {
   const m = q.match(/([A-ZÇĞİÖŞÜ][\p{L}]+(?:\s[A-ZÇĞİÖŞÜ][\p{L}]+)?)(?:'?(?:da|de|ta|te|nın|nin|nun|nün|ın|in|un|ün|ya|ye|a|e))?\s+(?:için\s+)?(?:bugün\s+|yarın\s+)?(?:hava|yağmur|kar|sıcaklık)/u)
@@ -684,12 +739,14 @@ async function webContext(q, env) {
     ent ? news(q, ent).catch(() => []) : Promise.resolve([]), entNoVe ? news(q, entNoVe).catch(() => []) : Promise.resolve([])];
   jobs.push(wantFx ? fx() : Promise.resolve(null), wantWeather ? weather(q) : Promise.resolve(null));
   jobs.push(wantMarket || wantFx ? markets(q).catch(() => null) : Promise.resolve(null));
-  const [n0, w, ws, e1, e2, f, h, mk] = (await Promise.allSettled(jobs)).map(r => r.status === "fulfilled" ? r.value : null);
+  jobs.push(structured ? Promise.resolve(null) : partyRegistry(q, env).catch(() => null));
+  const [n0, w, ws, e1, e2, f, h, mk, party] = (await Promise.allSettled(jobs)).map(r => r.status === "fulfilled" ? r.value : null);
   // Birebir isim sonuçları en başa
   const exactHits = [...(e1 || []), ...(e2 || [])].filter((x, i, a) => a.findIndex(y => y.url === x.url) === i);
   for (const x of exactHits) x.exact = true;
   const n = [...exactHits, ...(n0 || []).filter(x => !exactHits.some(y => y.url === x.url))];
   const facts = [], sources = [];
+  if (party) { facts.push(party.fact); sources.push(party.source); }
   if (mk) { facts.push(mk.fact); sources.push(mk.source); }
   for (const x of [f, h]) if (x) { facts.push(x.fact); sources.push(x.source); }
   // Sıra: web sonuçları (en alakalı) → haberler → Vikipedi. Haber ağırlıklı sorularda haberler önce.
@@ -717,7 +774,7 @@ function webPrompt(web) {
     "Haberlerde tarihleri belirt. Sonuçlarda olmayan güncel bilgiyi (fiyat, skor, kim ne açıkladı) uydurma; bulamadıysan açıkça söyle. Sonuçlar birbiriyle çelişiyorsa bunu belirt.",
     "CEVAP ÜSLUBU: Sonuçlardaki güncel bilgiyi DOĞRUDAN ve NET ver (rakamları, saatleri, isimleri yaz). Cevabı SEN ver: kullanıcıyı ASLA 'şu siteye bakın', 'resmi siteyi ziyaret edin', 'kontrol edebilirsiniz' diye başka yere yönlendirme; kaynak numaraları zaten gösteriliyor. Kaynakların altındaki 'sayfadan' metinleri sayfaların içinden okunmuş gerçek içeriktir; cevabı önce oralarda ara. Bilgi sonuçlarda YOKSA uydurma; sadece 'bunu bulamadım' de ve bulabildiğin en yakın bilgiyi ver.",
     "'Son', 'en son', 'son maçlar', 'son haberler' denince sonuçlardaki EN YENİ tarihli olanları ver; aylar önceki bir şeyi 'son' diye sunma. Bir maçın hangi turnuvada (lig, kupa, hazırlık maçı) oynandığı sonuçlarda açıkça yazmıyorsa turnuva adı uydurma.",
-    "İSİM KURALI (çok önemli): Kullanıcı belirli bir parti, kurum, şirket, kişi ya da ürün adı sorduysa YALNIZCA o isimle ilgili bilgi ver. Sonuçlarda adı BENZEYEN başka bir parti/kurum/kişi varsa onu sorulan şeymiş gibi ANLATMA (ör. 'Anadolu ve Cumhuriyet Partisi' sorulduysa 'Anadolu Birliği Partisi'ni ya da 'Cumhuriyetçi Türk Partisi'ni anlatma). Sorulan ad sonuçlarda ufak yazım farkıyla (ör. 've' olmadan) geçiyorsa onu kullan ve hangi haberde nasıl geçtiğini söyle. Sorulan ad sonuçlarda hiç geçmiyorsa 'Bu isimle ilgili bilgi bulamadım' de; uygunsa 'Şunu mu demek istediniz: …?' diye sor. Az bilinen bir kurum hakkında sonuçlarda tek bir haber bile varsa o bilgiyi ver; 'bilinmiyor' diye geçiştirme.",
+    "İSİM KURALI (çok önemli): Kullanıcı belirli bir parti, kurum, şirket, kişi ya da ürün adı sorduysa YALNIZCA o isimle ilgili bilgi ver. Sonuçlarda adı BENZEYEN başka bir parti/kurum/kişi varsa onu sorulan şeymiş gibi ANLATMA (ör. 'Anadolu ve Cumhuriyet Partisi' sorulduysa 'Anadolu Birliği Partisi'ni ya da 'Cumhuriyetçi Türk Partisi'ni anlatma). Sorulan ad sonuçlarda ufak yazım farkıyla (ör. 've' olmadan) geçiyorsa onu kullan ve hangi haberde nasıl geçtiğini söyle. Sorulan ad sonuçlarda hiç geçmiyorsa 'Bu isimle ilgili bilgi bulamadım' de; uygunsa 'Şunu mu demek istediniz: …?' diye sor. Az bilinen bir kurum hakkında sonuçlarda tek bir haber bile varsa o bilgiyi ver; 'bilinmiyor' diye geçiştirme. RESMİ SİYASİ PARTİ KAYDI varsa cevaba onunla başla (ad, kısaltma, kuruluş tarihi, genel başkan, adres, üye sayısı) ve haberlerde o partiyle ilgili ne varsa ekle; aynı kısaltmayı kullanan yabancı kurumları (ör. başka ülkelerdeki ACP'ler) ancak sonda tek cümleyle an. Kendi iç notlarını, kural adlarını ya da köşeli parantezli açıklamaları ASLA cevaba yazma.",
     "MAÇ VE ETKİNLİKLER: Sonuçlarda bir maçın skoru ancak o maç bugün ya da daha önce oynanmışsa ve skor açıkça yazıyorsa verilir. Tarihi bugünden sonra olan maç/etkinlik HENÜZ OLMADI: skor ya da sonuç yazma, 'X tarihinde oynanacak' de. Bugün oynanan bir maçın skoru sonuçlarda yoksa 'skor henüz sonuçlarda yok' de; tahminle skor yazma. Maç listesi verirken her maçın tarihini, saatini ve 'oynandı / oynanacak' durumunu belirt.",
     "Sonuçlarda sorulan bilginin yalnızca bir kısmı varsa bulduğun kısmı ver, eksik kalanı tek cümleyle belirt. Sonuçlarda hiç olmayan rakam, saat, uçuş numarası, skor gibi verileri asla uydurma; örnek ya da temsili veri üretme.",
     "Yukarıda PİYASA VERİLERİ, döviz ya da hava durumu gibi rakamlar varsa bunlar CANLI veridir: 'canlı veriye erişemiyorum', 'çekemiyorum', 'şu siteye bakın' gibi cümleler KESİNLİKLE yazma. Rakamları doğrudan, düzenli bir tabloyla ver; yükselen/düşenleri, yüzde değişimleri ve veri saatini belirt. Kaynak listesine ayrıca link sıralama.",
