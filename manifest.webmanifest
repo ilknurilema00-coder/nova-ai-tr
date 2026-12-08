@@ -1,0 +1,47 @@
+{
+  "name": "NOVA AI Türkiye",
+  "short_name": "NOVA",
+  "description": "Türkçe konuşan, sesli cevap veren ücretsiz yapay zekâ asistanı ve çalışma planı.",
+  "lang": "tr",
+  "dir": "ltr",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#050a16",
+  "theme_color": "#050a16",
+  "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Çalışma Planı",
+      "short_name": "Plan",
+      "url": "/#plan",
+      "icons": [
+        {
+          "src": "/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "Yeni sohbet",
+      "url": "/"
+    }
+  ]
+}

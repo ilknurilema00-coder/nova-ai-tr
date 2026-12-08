@@ -10,6 +10,10 @@
 <meta name="google-site-verification" content="aVbMGLLp9vouf4rUT8SnvCePQHfiu6K4XNu_89aEuzc" />
 <meta name="theme-color" content="#050a16">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="NOVA">
 <meta property="og:type" content="website">
 <meta property="og:locale" content="tr_TR">
 <meta property="og:site_name" content="NOVA AI Türkiye">
@@ -29,6 +33,7 @@
 :root{color-scheme:dark;--bg:#050a16;--panel:#0a1426;--panel2:#0e1b33;--line:#1b2c4a;--ink:#e9f1ff;--mute:#8ea3c4;
   --holo:#43d9ff;--holo2:#1a7dff;--warm:#ffd27a;--red:#e30a17}
 *{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Manrope,system-ui,sans-serif;overflow:hidden}
 button,textarea,input{font:inherit;color:inherit}
@@ -142,18 +147,121 @@ dialog::backdrop{background:#000a}
 .about li{margin:.25em 0}
 .legal{font-size:12.5px;color:#6c82a6;text-align:center;margin-top:6px}
 .legal a{color:#8ea3c4}
+/* ---- v2: gezinme, arama, araçlar ---- */
+.nav{display:flex;flex-direction:column;gap:6px}
+.btn.on{border-color:var(--holo);background:#0f2a4a}
+.search{min-height:40px;border-radius:10px;border:1px solid var(--line);background:#081226;padding:0 12px;font-size:15px;width:100%}
+.chat .dl{background:none;border:0;color:var(--mute);width:32px;height:36px;border-radius:8px;opacity:0}
+.chat:hover .dl,.chat.on .dl{opacity:1}
+.chat .dl:hover{color:var(--holo)}
+.m.user{flex-direction:column;align-items:flex-end}
+.m.user .edit{background:none;border:0;color:var(--mute);font-size:12.5px;padding:4px 6px;opacity:0}
+.m.user:hover .edit,.m.user:focus-within .edit{opacity:1}
+.b table{border-collapse:collapse;width:100%;margin:.4em 0 .9em;font-size:14.5px;display:block;overflow-x:auto}
+.b th,.b td{border:1px solid var(--line);padding:6px 10px;text-align:left;vertical-align:top}
+.b th{background:#0f1f3a;color:#fff}
+.hush{position:absolute;top:10px;right:12px;border:1px solid #23406e;background:#0a1426cc;border-radius:999px;padding:6px 12px;font-size:13px;color:var(--ink)}
+.install-tip{font-size:12.5px;color:var(--mute);padding:0 6px}
+/* ---- v2: çalışma planı ---- */
+.planner{height:100%;overflow:auto;padding:0 0 40px}
+.planner .top{display:none}
+.pwrap{max-width:1000px;margin:0 auto;padding:clamp(18px,3vw,36px) max(4vw,16px)}
+.phead{display:flex;flex-wrap:wrap;align-items:center;gap:12px;justify-content:space-between;margin-bottom:16px}
+.phead h1{font:600 clamp(26px,3.4vw,36px)/1.1 Sora,sans-serif;margin:0}
+.plist{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 18px}
+.plist button{border:1px solid var(--line);background:var(--panel);border-radius:999px;padding:8px 14px;font-size:14px;color:#d5e3fa}
+.plist button.on{border-color:var(--holo);color:var(--ink);background:#0f2a4a}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:clamp(16px,2.4vw,24px)}
+.form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 18px}
+.form label{display:flex;flex-direction:column;gap:6px;font-size:14px;color:#c9d7ef;font-weight:600}
+.form .wide{grid-column:1/-1}
+.form input,.form select,.form textarea{min-height:44px;border-radius:12px;border:1px solid var(--line);background:#081226;padding:10px 12px;font-size:16px;font-weight:400;color:var(--ink)}
+.form textarea{min-height:70px;resize:vertical}
+.seg{display:flex;gap:8px}
+.seg label{flex:1;flex-direction:row;align-items:center;justify-content:center;min-height:44px;border:1px solid var(--line);border-radius:12px;background:#081226;cursor:pointer;font-weight:600}
+.seg input{position:absolute;opacity:0;pointer-events:none}
+.seg label:has(input:checked){border-color:var(--holo);background:#0f2a4a;color:var(--ink)}
+.range{display:flex;align-items:center;gap:12px}
+.range input{flex:1;accent-color:var(--holo);min-height:0;padding:0}
+.range b{min-width:64px;text-align:right;color:var(--holo);font-size:16px}
+.gen{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.gen .btn{padding:0 22px;font-weight:700}
+.loading{display:flex;gap:14px;align-items:center;color:var(--mute)}
+.spin{width:22px;height:22px;border-radius:50%;border:3px solid #1b2c4a;border-top-color:var(--holo);animation:sp 1s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+.pmeta{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:18px;align-items:start;margin-bottom:18px}
+.pmeta h2{font:600 clamp(22px,2.6vw,28px)/1.15 Sora,sans-serif;margin:0 0 6px}
+.pmeta p{margin:0;color:#b9c8e2}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.stat{background:#081226;border:1px solid var(--line);border-radius:14px;padding:10px 12px}
+.stat b{display:block;font:700 clamp(15px,1.7vw,21px)/1.25 Sora,sans-serif;color:var(--ink)}
+.stat span{font-size:12.5px;color:var(--mute)}
+.bar{height:10px;border-radius:99px;background:#13233f;overflow:hidden;margin:12px 0 4px}
+.bar i{display:block;height:100%;background:linear-gradient(90deg,#1a7dff,#43d9ff);border-radius:99px;transition:width .4s}
+.pactions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.pactions .btn{min-height:40px;font-size:14px}
+.days{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:14px}
+.day{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:14px 14px 10px;display:flex;flex-direction:column;gap:8px}
+.day.today{border-color:var(--holo);box-shadow:0 0 0 3px #43d9ff22}
+.day.past:not(.done){border-color:#5a3a22}
+.day.done{opacity:.78}
+.dh{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.dh b{font:600 16px Sora,sans-serif}
+.dh span{font-size:12.5px;color:var(--mute);white-space:nowrap}
+.odak{font-size:13.5px;color:var(--warm)}
+.task{display:grid;grid-template-columns:24px minmax(0,1fr) auto;gap:10px;align-items:start;padding:8px;border-radius:12px;background:#081226;border-left:4px solid var(--c,#43d9ff)}
+.task input{width:20px;height:20px;margin-top:2px;accent-color:var(--holo)}
+.task.ok .tt{text-decoration:line-through;opacity:.6}
+.tt{font-size:14.5px;line-height:1.4}
+.tt .ders{display:inline-block;font-size:12px;font-weight:700;color:#031024;background:var(--c,#43d9ff);border-radius:6px;padding:1px 7px;margin-right:6px}
+.tt small{display:block;color:var(--mute);font-size:12.5px;margin-top:2px}
+.tbtn{display:flex;flex-direction:column;gap:4px}
+.tbtn button{border:1px solid var(--line);background:var(--panel2);border-radius:8px;font-size:12px;padding:4px 7px;color:#c9d7ef;white-space:nowrap}
+.tbtn button:hover{border-color:var(--holo)}
+.dnote{font-size:13px;color:#b9c8e2;font-style:italic;margin:2px 0 0}
+.tips{margin-top:18px}
+.tips h3{font:600 18px Sora,sans-serif;margin:0 0 8px}
+.tips li{margin:.3em 0;color:#c9d7ef}
+.focus{position:fixed;right:18px;bottom:18px;z-index:20;width:min(320px,calc(100vw - 36px));background:#0b1830;border:1px solid #2c4f86;border-radius:20px;padding:14px 16px;box-shadow:0 20px 60px #000a}
+.focus .ft{font-size:13px;color:var(--mute);margin-bottom:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.focus .clock{font:700 44px/1.1 Sora,sans-serif;font-variant-numeric:tabular-nums;color:var(--holo)}
+.focus .clock.rest{color:#8ff0c8}
+.focus .fb{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.focus .fb button{border:1px solid var(--line);background:var(--panel2);border-radius:10px;min-height:38px;padding:0 12px;font-size:14px}
+.focus .fb .go{background:linear-gradient(180deg,#2bb8ff,#1a7dff);color:#031024;border:0;font-weight:700}
+@media(max-width:820px){
+  .planner .top{display:flex}
+  .form,.pmeta{grid-template-columns:minmax(0,1fr)}
+  .stats{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media print{
+  aside,.focus,.planner .top,.plist,.pactions,.tbtn,#newPlan,.phead .btn{display:none!important}
+  body{overflow:visible;background:#fff;color:#000}
+  .app{display:block;height:auto}
+  .planner{height:auto;overflow:visible}
+  .card,.day,.task,.stat{background:#fff!important;color:#000;border-color:#999;box-shadow:none}
+  .pmeta p,.tt small,.dh span,.dnote,.tips li,.odak{color:#333}
+  .days{grid-template-columns:repeat(2,1fr)}
+  .day{break-inside:avoid}
+}
 </style>
 </head>
 <body>
 <div class="app" id="app">
   <aside id="side" aria-label="Sohbetler">
     <div class="brand"><i></i>NOVA <span style="font:500 13px Manrope;color:var(--mute)">AI Türkiye</span></div>
-    <button class="btn primary" id="newChat" type="button">＋ Yeni sohbet</button>
+    <div class="nav">
+      <button class="btn primary" id="newChat" type="button">＋ Yeni sohbet</button>
+      <button class="btn" id="planNav" type="button">📚 Çalışma Planı</button>
+    </div>
     <div class="label">Sohbetler</div>
+    <input class="search" id="chatSearch" type="search" placeholder="Sohbetlerde ara…" aria-label="Sohbetlerde ara">
     <div id="chats"></div>
     <div class="foot">
       <button class="btn" id="openRules" type="button">🧠 Öğrendiklerim <span class="muted" id="ruleCount"></span></button>
       <button class="btn toggle" id="voiceBtn" type="button" aria-pressed="true">Sesli cevap <b>AÇIK</b></button>
+      <button class="btn" id="installBtn" type="button" hidden>📲 Uygulamayı yükle</button>
+      <div class="install-tip" id="iosTip" hidden>📲 Uygulama gibi kullanmak için: Safari'de <b>Paylaş</b> → <b>Ana Ekrana Ekle</b></div>
       <div class="quota" id="quota"></div>
       <div class="pro"><b>NOVA Pro</b> yakında: daha güçlü beyin, sınırsıza yakın mesaj, her cihazda kayıt.</div>
       <div class="muted" style="padding:0 6px;font-size:12.5px">Sohbetlerin sadece bu tarayıcıda tutulur.</div>
@@ -161,7 +269,7 @@ dialog::backdrop{background:#000a}
   </aside>
   <main id="main" class="empty">
     <div class="top"><button class="menu" id="menuBtn" type="button" aria-label="Sohbetleri aç">☰</button><b style="font-family:Sora">NOVA</b></div>
-    <div class="stage" id="stage"><canvas id="holo" aria-hidden="true"></canvas><div class="status" id="status">Hazır</div></div>
+    <div class="stage" id="stage"><canvas id="holo" aria-hidden="true"></canvas><div class="status" id="status">Hazır</div><button class="hush" id="hush" type="button" hidden>🔇 Sustur</button></div>
     <div class="hero">
       <h1>Merhaba, ben NOVA.</h1>
       <p>Soru sor, birlikte plan yapalım, kod yazalım ya da sadece sohbet edelim. Bana kalıcı bir şey öğretmek istersen "artık…" diye başlaman yeter.</p>
@@ -169,13 +277,13 @@ dialog::backdrop{background:#000a}
         <button type="button">Bana bu hafta için detaylı bir çalışma planı yap</button>
         <button type="button">Python'da liste ile sözlük farkı nedir?</button>
         <button type="button">Atatürk'ün gençliğe verdiği önemi anlat</button>
-        <button type="button">KPSS için 4 haftalık detaylı çalışma planı hazırla</button>
+        <button type="button">Bana motivasyon verecek kısa bir konuşma yap</button>
       </div>
       <section class="about" aria-labelledby="hakkinda">
         <h2 id="hakkinda">NOVA AI Türkiye nedir?</h2>
         <p>NOVA, Türkçe konuşan, sesli cevap verebilen ücretsiz bir yapay zekâ asistanıdır. Üyelik gerekmez; sorunu yaz ya da mikrofona söyle.</p>
         <ul>
-          <li><b>Öğrencilere özel:</b> KPSS, DGS, YKS ve ALES için gün gün, soru sayısı ve süresiyle çalışma planı.</li>
+          <li><b>Öğrencilere özel:</b> KPSS, DGS, YKS ve ALES için gün gün, soru sayısı ve süresiyle <a href="/calisma-plani" style="color:var(--holo)">çalışma planı</a>; ilerlemeni işaretle, odak sayacıyla çalış.</li>
           <li><b>Sesli asistan:</b> Cevaplarını Türkçe sesli okur; konuştukça hareket eden hologramıyla.</li>
           <li><b>Seni öğrenir:</b> "Artık bana kısa cevap ver" dersen bunu hatırlar.</li>
           <li><b>Her konuda yardım:</b> ödev, kod, yazı, özet, fikir ve günlük sorular.</li>
@@ -192,6 +300,25 @@ dialog::backdrop{background:#000a}
       <div class="hint" id="hint">NOVA yanılabilir; önemli bilgileri kontrol et. Enter: gönder · Shift+Enter: yeni satır · <a href="/gizlilik" style="color:#8ea3c4">Gizlilik ve kullanım</a></div>
     </div>
   </main>
+  <section class="planner" id="planner" hidden aria-label="Çalışma planı">
+    <div class="top"><button class="menu" id="menuBtn2" type="button" aria-label="Menüyü aç">☰</button><b style="font-family:Sora">Çalışma Planı</b></div>
+    <div class="pwrap">
+      <div class="phead"><h1>📚 Çalışma Planı</h1><button class="btn" id="newPlan" type="button">＋ Yeni plan</button></div>
+      <div class="plist" id="plist"></div>
+      <div id="pbody"></div>
+    </div>
+  </section>
+</div>
+<div class="focus" id="focus" hidden role="timer" aria-live="off">
+  <div class="ft" id="fTitle">Odak</div>
+  <div class="clock" id="fClock">25:00</div>
+  <div class="fb">
+    <button class="go" id="fGo" type="button">▶ Başlat</button>
+    <button id="fReset" type="button">↺</button>
+    <button id="fBreak" type="button">☕ 5 dk mola</button>
+    <button id="fDone" type="button" hidden>✓ Bitti, işaretle</button>
+    <button id="fClose" type="button" aria-label="Kapat">✕</button>
+  </div>
 </div>
 
 <dialog id="rulesDlg">
@@ -222,24 +349,38 @@ const saveRules=()=>{ LS.set("nova.rules",rules); renderRules(); };
 
 /* ---------- kenar çubuğu ---------- */
 function renderChats(){
-  $("chats").innerHTML = chats.length ? chats.map(c=>`<div class="chat${current&&current.id===c.id?" on":""}" data-id="${esc(c.id)}"><button class="open" type="button">${esc(c.title)}</button><button class="del" type="button" aria-label="Sohbeti sil">✕</button></div>`).join("")
-    : `<div class="muted" style="padding:6px 8px">Henüz sohbet yok.</div>`;
+  const q=norm($("chatSearch").value||"");
+  const list=q?chats.filter(c=>norm(c.title+" "+c.messages.map(m=>m.content).join(" ")).includes(q)):chats;
+  $("chats").innerHTML = list.length ? list.map(c=>`<div class="chat${current&&current.id===c.id?" on":""}" data-id="${esc(c.id)}"><button class="open" type="button">${esc(c.title)}</button><button class="dl" type="button" aria-label="Sohbeti indir" title="İndir">⬇</button><button class="del" type="button" aria-label="Sohbeti sil">✕</button></div>`).join("")
+    : `<div class="muted" style="padding:6px 8px">${q?"Eşleşen sohbet yok.":"Henüz sohbet yok."}</div>`;
+}
+$("chatSearch").addEventListener("input",renderChats);
+function download(name, text, type="text/plain"){
+  const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([text],{type:type+";charset=utf-8"})); a.download=name;
+  document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); },500);
+}
+function exportChat(c){
+  const lines=[`NOVA AI Türkiye — ${c.title}`, new Date(c.updated||Date.now()).toLocaleString("tr-TR"), ""];
+  for(const m of c.messages) lines.push((m.role==="user"?"SEN: ":"NOVA: ")+m.content, "");
+  download(`nova-${norm(c.title).replace(/ /g,"-").slice(0,40)||"sohbet"}.txt`, lines.join("\n"));
 }
 $("chats").addEventListener("click",e=>{
   const row=e.target.closest(".chat"); if(!row) return;
   const c=chats.find(x=>x.id===row.dataset.id); if(!c) return;
   if(e.target.closest(".del")){ chats=chats.filter(x=>x!==c); saveChats(); if(current===c) newChat(); renderChats(); return; }
-  openChat(c); app.classList.remove("drawer");
+  if(e.target.closest(".dl")){ exportChat(c); return; }
+  showView("chat"); openChat(c); app.classList.remove("drawer");
 });
 const wide=()=>matchMedia("(min-width:821px)").matches;
 function newChat(){ cancelActive(); current=null; msgsEl.innerHTML=""; main.classList.add("empty"); ataturkUntil=0; renderChats(); if(wide()) input.focus(); }
 function openChat(c){
   cancelActive(); current=c; msgsEl.innerHTML="";
-  for(const m of c.messages) addMsg(m.role, m.content, m.notes||[]);
+  c.messages.forEach((m,i)=>addMsg(m.role, m.content, m.notes||[], i));
   main.classList.toggle("empty", !c.messages.length); renderChats(); scrollDown(true);
 }
-$("newChat").onclick=()=>{ newChat(); app.classList.remove("drawer"); };
+$("newChat").onclick=()=>{ showView("chat"); newChat(); app.classList.remove("drawer"); };
 $("menuBtn").onclick=()=>app.classList.toggle("drawer");
+$("menuBtn2").onclick=()=>app.classList.toggle("drawer");
 main.addEventListener("click",e=>{ if(!e.target.closest("#menuBtn")) app.classList.remove("drawer"); });
 
 /* ---------- öğrendikleri ---------- */
@@ -281,7 +422,13 @@ function mdText(t){
     if((m=line.match(/^#{1,6}\s+(.*)/))){ close(); out+=`<h3>${inline(m[1])}</h3>`; continue; }
     if((m=line.match(/^\s*[-*•]\s+(.*)/))){ if(list!=="ul"){ close(); out+="<ul>"; list="ul"; } out+=`<li>${inline(m[1])}</li>`; continue; }
     if((m=line.match(/^\s*\d+[.)]\s+(.*)/))){ if(list!=="ol"){ close(); out+="<ol>"; list="ol"; } out+=`<li>${inline(m[1])}</li>`; continue; }
-    if(/^\s*\|.*\|\s*$/.test(line)){ if(/^\s*\|[\s:|-]+\|\s*$/.test(line)) continue; close(); out+=`<p class="trow">${line.split("|").slice(1,-1).map(c=>`<span>${inline(c.trim())}</span>`).join("")}</p>`; continue; }
+    if(/^\s*\|.*\|\s*$/.test(line)){
+      if(/^\s*\|[\s:|-]+\|\s*$/.test(line)) continue;
+      const cells=line.trim().slice(1,-1).split("|").map(c=>inline(c.trim()));
+      if(list!=="table"){ close(); out+="<table>"; list="table"; out+=`<tr>${cells.map(c=>`<th>${c}</th>`).join("")}</tr>`; }
+      else out+=`<tr>${cells.map(c=>`<td>${c}</td>`).join("")}</tr>`;
+      continue;
+    }
     close(); out+=`<p>${inline(line)}</p>`;
   }
   close(); return out;
@@ -311,10 +458,10 @@ function harvestTags(text, me){
 function note(me,n){ me.notes.push(n); addNote(me.el,n); }
 
 /* ---------- mesajlar ---------- */
-function addMsg(role, content, notes=[]){
-  const el=document.createElement("div"); el.className="m "+(role==="user"?"user":"ai");
-  if(role==="user"){ el.innerHTML=`<div class="b"></div>`; el.querySelector(".b").textContent=content; }
-  else el.innerHTML=`<div class="av"></div><div class="b"><div class="notes"></div><div class="txt"></div><div class="tools"><button type="button" class="copy">Kopyala</button><button type="button" class="say">Sesli oku</button></div></div>`;
+function addMsg(role, content, notes=[], idx=-1){
+  const el=document.createElement("div"); el.className="m "+(role==="user"?"user":"ai"); el.dataset.i=idx;
+  if(role==="user"){ el.innerHTML=`<div class="b"></div><button type="button" class="edit">✏️ Düzenle</button>`; el.querySelector(".b").textContent=content; }
+  else el.innerHTML=`<div class="av"></div><div class="b"><div class="notes"></div><div class="txt"></div><div class="tools"><button type="button" class="copy">Kopyala</button><button type="button" class="say">Sesli oku</button><button type="button" class="redo">🔄 Yeniden yaz</button></div></div>`;
   msgsEl.appendChild(el);
   if(role!=="user"){ setAi(el, content); notes.forEach(n=>addNote(el,n)); }
   return el;
@@ -328,11 +475,14 @@ msgsEl.addEventListener("click",e=>{
   const m=e.target.closest(".m"); if(!m) return;
   if(e.target.classList.contains("copy")) copy(m._text||"", e.target);
   if(e.target.classList.contains("say")){ stopSpeech(); speakQueue=[]; spokenUpTo=0; feedSpeech(m._text||"", true, true); }
+  if(e.target.classList.contains("redo")||e.target.classList.contains("edit")) rewind(+m.dataset.i, e.target.classList.contains("redo"));
 });
 
 /* ---------- ses: tarayıcının Türkçe sesi ---------- */
 const synth=window.speechSynthesis||null;
 let trVoice=null, speakQueue=[], spokenUpTo=0, speaking=false;
+const hushBtn=document.getElementById("hush");
+const setSpeaking=v=>{ speaking=v; if(hushBtn) hushBtn.hidden=!(v||speakQueue.length); };
 function pickVoice(){
   if(!synth) return;
   const vs=synth.getVoices().filter(v=>/^tr/i.test(v.lang));
@@ -340,16 +490,16 @@ function pickVoice(){
   trVoice=vs.sort((a,b)=>score(b)-score(a))[0]||null; syncVoiceBtn();
 }
 if(synth){ pickVoice(); synth.onvoiceschanged=pickVoice; }
-function stopSpeech(){ speakQueue=[]; spokenUpTo=Infinity; if(synth){ try{ synth.cancel(); }catch(e){} } speaking=false; if(mode==="speak") mode=busy?"write":"idle"; }
+function stopSpeech(){ speakQueue=[]; spokenUpTo=Infinity; if(synth){ try{ synth.cancel(); }catch(e){} } setSpeaking(false); if(mode==="speak") mode=busy?"write":"idle"; }
 function pump(){
   if(!synth||speaking||!speakQueue.length) return;
   const text=speakQueue.shift(); const u=new SpeechSynthesisUtterance(text);
   u.lang="tr-TR"; if(trVoice) u.voice=trVoice; u.rate=1.03;
-  u.onstart=()=>{ speaking=true; mode="speak"; setStatus("Konuşuyor…"); };
-  const done=()=>{ speaking=false; if(speakQueue.length) pump(); else if(mode==="speak"){ mode=busy?"write":"idle"; setStatus(idleText()); } };
+  u.onstart=()=>{ setSpeaking(true); mode="speak"; setStatus("Konuşuyor…"); };
+  const done=()=>{ setSpeaking(false); if(speakQueue.length) pump(); else if(mode==="speak"){ mode=busy?"write":"idle"; setStatus(idleText()); } };
   let finished=false; const once=()=>{ if(finished) return; finished=true; clearTimeout(guard); done(); };
   const guard=setTimeout(()=>{ try{ synth.cancel(); }catch(e){} once(); }, 4000+text.length*110);   // takılan ses motoruna karşı
-  u.onend=once; u.onerror=once; speaking=true; synth.speak(u);
+  u.onend=once; u.onerror=once; setSpeaking(true); synth.speak(u);
 }
 function sentences(t){ return (plain(t).match(/[^.!?…\n]+[.!?…]*\s*/g)||[]).map(x=>x.trim()).filter(x=>x.length>1); }
 function feedSpeech(text, done, force){
@@ -370,6 +520,15 @@ const idleText=()=>ataturkUntil>Date.now()?"Mustafa Kemal Atatürk · Fikirleri 
 function showRemaining(){ const el=$("quota"); if(remaining===null){ el.textContent=""; return; } el.textContent = remaining>0?`Bugün kalan: ${remaining} mesaj`:"Bugünkü mesaj hakkın doldu"; }
 async function refreshQuota(){ try{ const r=await fetch("/api/durum",{cache:"no-store"}); if(r.ok){ const d=await r.json(); remaining=d.kalan; showRemaining(); if(!d.beyin) setStatus("Beyin henüz bağlanmadı"); } }catch(e){} }
 
+function rewind(i, regenerate){
+  if(!current||!(i>=0)) return;
+  cancelActive();
+  let u=i; while(u>=0&&current.messages[u]&&current.messages[u].role!=="user") u--;
+  if(u<0||!current.messages[u]) return;
+  const text=current.messages[u].content;
+  current.messages=current.messages.slice(0,u); saveChats(); openChat(current);
+  if(regenerate) send(text); else { input.value=text; autosize(); syncSend(); input.focus(); }
+}
 async function send(text){
   text=String(text||"").trim().slice(0,4000); if(!text) return;
   cancelActive(); stopSpeech();
@@ -377,9 +536,9 @@ async function send(text){
   main.classList.remove("empty");
   current.messages.push({role:"user", content:text}); current.updated=Date.now();
   chats.sort((a,b)=>b.updated-a.updated); saveChats(); renderChats();
-  addMsg("user",text); input.value=""; autosize();
+  addMsg("user",text,[],current.messages.length-1); input.value=""; autosize();
   const isAta=ATATURK.test(text); ataturkUntil=isAta?Date.now()+10*60e3:0;
-  const el=addMsg("ai",""); setAi(el,"",true); scrollDown(true);
+  const el=addMsg("ai","",[],current.messages.length); setAi(el,"",true); scrollDown(true);
   const me={ctl:new AbortController(), el, raw:"", notes:[], seen:new Set(), chat:current}; active=me;
   busy=true; mode="think"; setStatus("Düşünüyor…"); syncSend(); spokenUpTo=0;
   let answer="";
@@ -469,6 +628,7 @@ const ro=new ResizeObserver(()=>{ dpr=Math.min(2,window.devicePixelRatio||1); W=
 ro.observe(cv);
 const PTS=[]; { const N=520, ga=Math.PI*(3-Math.sqrt(5)); for(let i=0;i<N;i++){ const y=1-2*(i+.5)/N, r=Math.sqrt(1-y*y); PTS.push([Math.cos(ga*i)*r,y,Math.sin(ga*i)*r,Math.random()*6.28]); } }
 function setStatus(s){ statusEl.textContent=s; }
+$("hush").onclick=()=>{ stopSpeech(); setStatus(idleText()); };
 function flagImage(G){
   if(flagCache&&flagCache.G===G) return flagCache.c;
   const L=Math.max(2,G/30), Wf=1.5*G, c=document.createElement("canvas"); c.width=Math.ceil((L+Wf)*dpr); c.height=Math.ceil(G*dpr);
@@ -499,6 +659,7 @@ function frame(now){
   const t=still?0:now/1000;
   const target = mode==="speak"? .55+.45*Math.abs(Math.sin(now/1000*7.3)*Math.sin(now/1000*3.1+1)) : mode==="write"? .28 : mode==="listen"? .35+.25*Math.sin(now/1000*5) : mode==="think"? .18 : .06;
   level += (target-level)*.12;
+  if(!W||!H||main.hidden){ requestAnimationFrame(frame); return; }   // görünmüyorken çizme
   ctx.setTransform(dpr,0,0,dpr,0,0); ctx.clearRect(0,0,W,H);
   const ata = ataturkUntil>Date.now(); main.classList.toggle("ata", ata);
   const cx = ata? W*.5 - Math.min(W*.22, H*.9) : W/2, cy=H/2 - (ata?8:0);
@@ -522,6 +683,194 @@ function frame(now){
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
+
+/* =====================================================================
+   ÇALIŞMA PLANI: oluştur → gün gün takip et → odak sayacıyla çalış
+   ===================================================================== */
+const planner=$("planner"), pbody=$("pbody");
+let plans=LS.get("nova.plans",[]), planCur=LS.get("nova.plan.cur",null), planBusy=false;
+const savePlans=()=>{ plans=plans.slice(0,12); LS.set("nova.plans",plans); LS.set("nova.plan.cur",planCur); };
+const PALETTE=["#43d9ff","#ffd27a","#8ff0c8","#ff9db3","#b9a4ff","#ffb36b","#7fb6ff","#c8f06b"];
+const colorOf=name=>{ let h=0; for(const ch of norm(name)) h=(h*31+ch.charCodeAt(0))>>>0; return PALETTE[h%PALETTE.length]; };
+const todayISO=()=>{ const d=new Date(); d.setMinutes(d.getMinutes()-d.getTimezoneOffset()); return d.toISOString().slice(0,10); };
+const dayName=iso=>new Date(iso+"T12:00:00").toLocaleDateString("tr-TR",{weekday:"long",day:"numeric",month:"long"});
+const TUR={konu:"📖 Konu",soru:"✍️ Soru",tekrar:"🔁 Tekrar",deneme:"📝 Deneme"};
+
+function showView(v){
+  const plan=v==="plan";
+  planner.hidden=!plan; main.hidden=plan;
+  $("planNav").classList.toggle("on",plan);
+  if(plan){ stopSpeech(); renderPlanner(); if(location.hash!=="#plan") history.replaceState(null,"","#plan"); }
+  else if(location.hash) history.replaceState(null,"",location.pathname);
+}
+$("planNav").onclick=()=>{ showView("plan"); app.classList.remove("drawer"); };
+planner.addEventListener("click",e=>{ if(!e.target.closest("#menuBtn2")) app.classList.remove("drawer"); });
+window.addEventListener("hashchange",()=>showView(location.hash==="#plan"?"plan":"chat"));
+$("newPlan").onclick=()=>{ planCur=null; savePlans(); renderPlanner(); };
+
+function renderPlanList(){
+  $("plist").innerHTML=plans.map(p=>`<button type="button" data-id="${esc(p.id)}" class="${p.id===planCur?"on":""}">${esc(p.plan.baslik)}</button>`).join("");
+}
+$("plist").addEventListener("click",e=>{ const b=e.target.closest("button[data-id]"); if(b){ planCur=b.dataset.id; savePlans(); renderPlanner(); } });
+
+function renderPlanner(){
+  renderPlanList();
+  const p=plans.find(x=>x.id===planCur);
+  if(planBusy) pbody.innerHTML=`<div class="card loading"><div class="spin"></div><div><b>Planın hazırlanıyor…</b><br>NOVA sınavına, süren ve zayıf konularına göre gün gün plan çıkarıyor. 10–30 saniye sürebilir.</div></div>`;
+  else if(!p) renderPlanForm();
+  else renderPlan(p);
+}
+
+function renderPlanForm(){
+  const last=LS.get("nova.plan.form",{});
+  const exams=["KPSS","DGS","YKS","ALES","YDS","LGS","Okul / Vize-Final","Diğer"];
+  pbody.innerHTML=`<form class="card form" id="planForm">
+    <label>Hangi sınava hazırlanıyorsun?
+      <select id="pSinav">${exams.map(x=>`<option ${x===(last.sinav||"KPSS")?"selected":""}>${x}</option>`).join("")}</select></label>
+    <label><span>Sınav tarihi <small class="muted" style="font-weight:400">(biliyorsan)</small></span>
+      <input type="date" id="pTarih" value="${esc(last.tarih||"")}" min="${todayISO()}"></label>
+    <label>Plan ne zaman başlasın?
+      <input type="date" id="pBas" value="${todayISO()}" min="${todayISO()}"></label>
+    <label>Plan süresi
+      <div class="seg"><label><input type="radio" name="pGun" value="7" ${(last.gun||7)==7?"checked":""}>1 hafta</label><label><input type="radio" name="pGun" value="14" ${last.gun==14?"checked":""}>2 hafta</label></div></label>
+    <label class="wide">Günde kaç saat çalışabilirsin?
+      <div class="range"><input type="range" id="pSaat" min="1" max="12" step="1" value="${+last.saat||3}"><b id="pSaatV">${+last.saat||3} saat</b></div></label>
+    <label>İyi olduğun dersler / konular
+      <textarea id="pGuclu" maxlength="300" placeholder="Örn: Türkçe paragraf, Coğrafya">${esc(last.guclu||"")}</textarea></label>
+    <label>Zorlandığın dersler / konular
+      <textarea id="pZayif" maxlength="300" placeholder="Örn: Matematik problemler, Tarih kronolojisi">${esc(last.zayif||"")}</textarea></label>
+    <label class="wide"><span>Eklemek istediğin bir şey <small class="muted" style="font-weight:400">(isteğe bağlı)</small></span>
+      <input id="pNot" maxlength="300" value="${esc(last.notlar||"")}" placeholder="Örn: Hafta içi işteyim, pazar günleri daha çok çalışabilirim"></label>
+    <div class="wide gen"><button class="btn primary" type="submit">✨ Planımı oluştur</button><span class="muted" id="pMsg">Plan oluşturmak günlük mesaj hakkından 1 mesaj kullanır.</span></div>
+  </form>`;
+  $("pSaat").oninput=e=>$("pSaatV").textContent=e.target.value+" saat";
+  $("planForm").onsubmit=e=>{ e.preventDefault(); createPlan(); };
+}
+
+async function createPlan(){
+  const f={sinav:$("pSinav").value, tarih:$("pTarih").value, baslangic:$("pBas").value||todayISO(),
+    gun:+document.querySelector('input[name="pGun"]:checked').value, saat:+$("pSaat").value,
+    guclu:$("pGuclu").value.trim(), zayif:$("pZayif").value.trim(), notlar:$("pNot").value.trim()};
+  LS.set("nova.plan.form",f);
+  planBusy=true; renderPlanner();
+  let msg="";
+  try{
+    const r=await fetch("/api/plan",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(f)});
+    const d=await r.json().catch(()=>({}));
+    if(typeof d.kalan==="number"){ remaining=d.kalan; showRemaining(); }
+    if(!r.ok||!d.plan) msg={limit:"Bugünkü ücretsiz hakkın doldu, yarın tekrar dene. 💙",yogun:"Şu an çok yoğunum, birkaç dakika sonra tekrar dener misin?",anahtar_yok:"Beynim henüz bağlanmadı."}[d.error]||"Plan oluşturulamadı, tekrar dener misin?";
+    else { const id=Date.now().toString(36); plans.unshift({id,created:Date.now(),plan:d.plan,done:{}}); planCur=id; savePlans(); }
+  }catch(e){ msg="Bağlantıda bir sorun oldu, tekrar dener misin?"; }
+  planBusy=false; renderPlanner();
+  if(msg){ const m=$("pMsg"); if(m){ m.textContent=msg; m.style.color="var(--warm)"; } }
+}
+
+function planStats(p){
+  let n=0,k=0,q=0,qd=0,mi=0,md=0;
+  p.plan.gunler.forEach(d=>d.gorevler.forEach((t,j)=>{ const ok=!!p.done[d.gun+"-"+j]; n++; q+=t.soru; mi+=t.dakika; if(ok){k++; qd+=t.soru; md+=t.dakika;} }));
+  return {n,k,q,qd,mi,md,pct:n?Math.round(k/n*100):0};
+}
+function renderPlan(p){
+  const P=p.plan, st=planStats(p), today=todayISO();
+  const hours=m=>m>=60?`${Math.floor(m/60)} sa ${m%60?m%60+" dk":""}`.trim():`${m} dk`;
+  pbody.innerHTML=`
+    <div class="card pmeta">
+      <div><h2>${esc(P.baslik)}</h2><p>${esc(P.ozet||"")}</p>
+        <div class="bar" aria-hidden="true"><i style="width:${st.pct}%"></i></div>
+        <div class="muted" style="font-size:13px">%${st.pct} tamamlandı · ${st.k}/${st.n} görev</div>
+        <div class="pactions"><button class="btn" type="button" id="pPrint">🖨️ Yazdır</button><button class="btn" type="button" id="pFocus">⏱️ Odak sayacı</button><button class="btn" type="button" id="pDel">🗑️ Planı sil</button></div></div>
+      <div class="stats">
+        <div class="stat"><b>${st.k}/${st.n}</b><span>görev</span></div>
+        <div class="stat"><b>${st.qd}/${st.q}</b><span>soru</span></div>
+        <div class="stat"><b>${hours(st.md)}</b><span>/ ${hours(st.mi)} çalışma</span></div>
+      </div>
+    </div>
+    <div class="days">${P.gunler.map(d=>{
+      const all=d.gorevler.length&&d.gorevler.every((t,j)=>p.done[d.gun+"-"+j]);
+      const cls=["day",d.tarih===today?"today":"",d.tarih<today?"past":"",all?"done":""].join(" ");
+      return `<article class="${cls}" ${d.tarih===today?'id="pToday"':""}>
+        <div class="dh"><b>${d.gun}. gün${d.tarih===today?" · Bugün":""}</b><span>${esc(dayName(d.tarih))}</span></div>
+        ${d.odak?`<div class="odak">🎯 ${esc(d.odak)}</div>`:""}
+        ${d.gorevler.map((t,j)=>{ const key=d.gun+"-"+j, ok=!!p.done[key];
+          return `<div class="task${ok?" ok":""}" style="--c:${colorOf(t.ders)}">
+            <input type="checkbox" data-k="${key}" ${ok?"checked":""} aria-label="${esc(t.ders+" "+t.konu)} tamamlandı">
+            <div class="tt"><span class="ders">${esc(t.ders)}</span>${esc(t.konu)}
+              <small>${TUR[t.tur]||""}${t.soru?` · ${t.soru} soru`:""} · ${t.dakika} dk</small></div>
+            <div class="tbtn"><button type="button" data-focus="${key}">▶ Odaklan</button><button type="button" data-ask="${key}">💬 Sor</button></div>
+          </div>`; }).join("")}
+        ${d.not?`<p class="dnote">💡 ${esc(d.not)}</p>`:""}
+      </article>`; }).join("")}</div>
+    ${P.tavsiyeler&&P.tavsiyeler.length?`<div class="card tips"><h3>NOVA'nın tavsiyeleri</h3><ul>${P.tavsiyeler.map(t=>`<li>${esc(t)}</li>`).join("")}</ul></div>`:""}`;
+  const t=$("pToday"); if(t&&t.previousElementSibling) setTimeout(()=>t.scrollIntoView({block:"nearest",behavior:"smooth"}),60);
+  $("pPrint").onclick=()=>window.print();
+  $("pFocus").onclick=()=>openFocus("Serbest odak",25,null);
+  $("pDel").onclick=e=>{
+    if(e.target.dataset.sure){ plans=plans.filter(x=>x!==p); planCur=plans[0]?plans[0].id:null; savePlans(); renderPlanner(); }
+    else { e.target.dataset.sure="1"; e.target.textContent="Emin misin? Tekrar bas"; setTimeout(()=>{ if(e.target.isConnected){ delete e.target.dataset.sure; e.target.textContent="🗑️ Planı sil"; } },4000); }
+  };
+}
+pbody.addEventListener("change",e=>{
+  const k=e.target.dataset&&e.target.dataset.k; if(!k) return;
+  const p=plans.find(x=>x.id===planCur); if(!p) return;
+  if(e.target.checked) p.done[k]=Date.now(); else delete p.done[k];
+  savePlans(); const y=pbody.scrollTop; renderPlan(p); pbody.scrollTop=y;
+});
+pbody.addEventListener("click",e=>{
+  const p=plans.find(x=>x.id===planCur); if(!p) return;
+  const key=e.target.dataset&&(e.target.dataset.focus||e.target.dataset.ask); if(!key) return;
+  const [g,j]=key.split("-").map(Number), d=p.plan.gunler.find(x=>x.gun===g), t=d&&d.gorevler[j]; if(!t) return;
+  if(e.target.dataset.focus) openFocus(`${t.ders} · ${t.konu}`, t.dakika, key);
+  else { showView("chat"); newChat(); send(`${p.plan.sinav} için çalışıyorum. "${t.ders} – ${t.konu}" konusunu bana kısa ve anlaşılır şekilde anlatır mısın? En önemli noktaları vurgula, sonunda 3 örnek soru ve cevaplarını ver.`); }
+});
+
+/* ---------- odak sayacı (pomodoro) ---------- */
+const focusEl=$("focus");
+let fTotal=1500, fLeft=1500, fTimer=null, fKey=null, fRest=false, fEnd=0;
+const fmt=s=>`${String(Math.floor(s/60)).padStart(2,"0")}:${String(s%60).padStart(2,"0")}`;
+function openFocus(title, minutes, key){
+  clearInterval(fTimer); fTimer=null; fRest=false; fKey=key;
+  fTotal=fLeft=Math.max(1,Math.min(90,Math.round(minutes>50?25:minutes)))*60;
+  $("fTitle").textContent=(minutes>50?"25 dk odak · ":"")+title; $("fDone").hidden=!key; focusEl.hidden=false; drawFocus();
+}
+function drawFocus(){
+  $("fClock").textContent=fmt(fLeft); $("fClock").classList.toggle("rest",fRest);
+  $("fGo").textContent=fTimer?"⏸ Duraklat":(fLeft<fTotal?"▶ Devam":"▶ Başlat");
+  document.title=fTimer?`${fRest?"☕":"⏱"} ${fmt(fLeft)} – NOVA`:"NOVA AI Türkiye – Türkçe Sesli Yapay Zekâ Asistanı";
+}
+function chime(){
+  try{ const a=new (window.AudioContext||window.webkitAudioContext)(); [0,.25,.5].forEach((t,i)=>{ const o=a.createOscillator(), g=a.createGain(); o.frequency.value=[660,880,1100][i]; o.connect(g); g.connect(a.destination); g.gain.setValueAtTime(.0001,a.currentTime+t); g.gain.exponentialRampToValueAtTime(.3,a.currentTime+t+.02); g.gain.exponentialRampToValueAtTime(.0001,a.currentTime+t+.35); o.start(a.currentTime+t); o.stop(a.currentTime+t+.4); }); }catch(e){}
+}
+function tick(){
+  fLeft=Math.max(0,Math.round((fEnd-Date.now())/1000)); drawFocus();
+  if(fLeft>0) return;
+  clearInterval(fTimer); fTimer=null; chime();
+  const txt=fRest?"Mola bitti, hadi devam! 💪":"Süre doldu! Harika iş çıkardın. 🎉";
+  $("fTitle").textContent=txt; drawFocus();
+  try{ if("Notification" in window&&Notification.permission==="granted") new Notification("NOVA",{body:txt,icon:"/icon-192.png"}); }catch(e){}
+}
+$("fGo").onclick=()=>{
+  if(fTimer){ clearInterval(fTimer); fTimer=null; drawFocus(); return; }
+  try{ if("Notification" in window&&Notification.permission==="default") Notification.requestPermission(); }catch(e){}
+  if(fLeft<=0) fLeft=fTotal;
+  fEnd=Date.now()+fLeft*1000; fTimer=setInterval(tick,500); drawFocus();
+};
+$("fReset").onclick=()=>{ clearInterval(fTimer); fTimer=null; fLeft=fTotal; drawFocus(); };
+$("fBreak").onclick=()=>{ clearInterval(fTimer); fRest=true; fTotal=fLeft=300; $("fTitle").textContent="☕ Mola"; fEnd=Date.now()+fLeft*1000; fTimer=setInterval(tick,500); drawFocus(); };
+$("fClose").onclick=()=>{ clearInterval(fTimer); fTimer=null; focusEl.hidden=true; drawFocus(); };
+$("fDone").onclick=()=>{
+  const p=plans.find(x=>x.id===planCur); if(p&&fKey){ p.done[fKey]=Date.now(); savePlans(); if(!planner.hidden) renderPlan(p); }
+  $("fDone").hidden=true; $("fTitle").textContent="✓ İşaretlendi, tebrikler!";
+};
+
+/* ---------- uygulama olarak yükleme (PWA) ---------- */
+if("serviceWorker" in navigator) window.addEventListener("load",()=>navigator.serviceWorker.register("/sw.js").catch(()=>{}));
+let installEvt=null;
+window.addEventListener("beforeinstallprompt",e=>{ e.preventDefault(); installEvt=e; $("installBtn").hidden=false; });
+$("installBtn").onclick=async()=>{ if(!installEvt) return; installEvt.prompt(); try{ await installEvt.userChoice; }catch(e){} installEvt=null; $("installBtn").hidden=true; };
+window.addEventListener("appinstalled",()=>{ $("installBtn").hidden=true; });
+if(/iphone|ipad|ipod/i.test(navigator.userAgent)&&!navigator.standalone) $("iosTip").hidden=false;
+
+if(location.hash==="#plan") showView("plan");
 
 renderChats(); renderRules(); syncSend(); syncVoiceBtn(); refreshQuota();
 if(wide()) input.focus();
