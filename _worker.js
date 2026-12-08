@@ -381,8 +381,9 @@ async function plan(request, env, url) {
 // ve gerekirse Groq'un yerleşik web araması. Hepsi ücretsiz, anahtarsız kaynaklar.
 // ---------------------------------------------------------------------------
 const UA = "NOVA-AI-Turkiye/1.0 (https://nova-ai-tr.pages.dev)";
-const FX_RE = /(dolar|usd|euro|avro|eur|sterlin|gbp|döviz|doviz|kur\b|kuru|frank|yen\b|ruble|riyal)/i;
-const WEATHER_RE = /(hava durumu|havası|havasi|hava nasıl|hava nasil|yağmur|yagmur|kar yağ|sıcaklık|sicaklik|derece|rüzgar|ruzgar)/i;
+// Kelime içinde geçenleri saymamak için harf sınırı kontrolü ("kuruldu", "Frankfurt", "dereceli" döviz/hava sayılmasın)
+const FX_RE = /(dolar|(?<!\p{L})usd(?!\p{L})|euro|avro|sterlin|(?<!\p{L})gbp(?!\p{L})|döviz|doviz|(?<!\p{L})kur(u|lar|ları|da|daki)?(?!\p{L})|(?<!\p{L})frank(ı|i|ın)?(?!\p{L})|(?<!\p{L})yen(?!\p{L})|ruble|riyal)/iu;
+const WEATHER_RE = /(hava durumu|havası|havasi|hava nasıl|hava nasil|yağmur|yagmur|kar yağ|sıcaklık|sicaklik|kaç derece|derece olacak|rüzgar|ruzgar)/i;
 const SPORT_RE = /(maç|mac\b|maçı|skor|fikstür|fikstur|lig\b|süper lig|super lig|şampiyonlar ligi|sampiyonlar ligi|uefa|galatasaray|fenerbahçe|fenerbahce|beşiktaş|besiktas|trabzonspor|milli takım|transfer|puan durumu|basketbol|euroleague|nba|formula)/i;
 const LIVE_RE = /(uçuş|ucus|uçak|ucak|sefer|tren|otobüs|otobus|metro|canlı|canli|anlık|anlik|şu an|su an|açık mı|acik mi|kapalı mı|nöbetçi|nobetci|trafik|saat kaçta|kaçta|bilet)/i;
 const NEWS_HINT_RE = /(haber|gündem|gundem|son dakika|bugün|bugun|açıkladı|acikladi|oldu mu|kim kazandı|maç|mac|skor|seçim|secim|deprem|zam|fiyat)/i;
