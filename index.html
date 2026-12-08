@@ -765,6 +765,9 @@ function md(src){
 const plain = s => String(s).replace(/\[\d{1,2}\]/g,"").replace(/```[\s\S]*?(```|$)/g," Kodu ekranda gösterdim. ").replace(/[#*`>_|]/g,"").replace(/\[([^\]]+)\]\([^)]+\)/g,"$1").replace(/^\s*[-•]\s+/gm,"").trim();
 
 /* ---------- gizli etiketler: [ÖĞREN: …] [UNUT: …] [DÜZELTME: …] ---------- */
+// Kalıcı kural sadece kullanıcı açıkça öğretiyorsa kaydedilir (model yanlışlıkla [ÖĞREN] yazsa bile)
+const TEACH_RE=/(artık|artik|bundan sonra|bundan böyle|her zaman|hep\b|hatırla|hatirla|unutma|aklında tut|adım\b|ismim|bana .{1,30} de\b|diye hitap|kural|öğren|ogren)/i;
+let lastUserText="";
 const TAG=/\[\s*(ÖĞREN|OGREN|UNUT|DÜZELTME|DUZELTME)\s*:\s*([^\]\n]*)\]/gi;
 const PARTIAL=/\[\s*(?:[ÖO](?:Ğ(?:R(?:E(?:N)?)?)?)?|O(?:G(?:R(?:E(?:N)?)?)?)?|U(?:N(?:U(?:T)?)?)?|D(?:[ÜU](?:Z(?:E(?:L(?:T(?:M(?:E)?)?)?)?)?)?)?)(?:\s*:[^\]\n]*)?$/i;
 function visible(text){ return text.replace(TAG,"").replace(PARTIAL,"").replace(/^\s+/,""); }
@@ -772,7 +775,7 @@ function harvestTags(text, me){
   for(const m of text.matchAll(TAG)){
     const key=m[0]; if(me.seen.has(key)) continue; me.seen.add(key);
     const kind=m[1].toLocaleUpperCase("tr").replace("OGREN","ÖĞREN").replace("DUZELTME","DÜZELTME"), val=m[2].trim(); if(!val) continue;
-    if(kind==="ÖĞREN"){ const r=learn(val); if(r) note(me,{kind:"learn",text:"Öğrendim: "+r}); }
+    if(kind==="ÖĞREN"){ if(!TEACH_RE.test(lastUserText)) continue; const r=learn(val); if(r) note(me,{kind:"learn",text:"Öğrendim: "+r}); }
     else if(kind==="UNUT"){ const g=forget(val); if(g) note(me,{kind:"learn",text:"Unuttum: "+g}); }
     else note(me,{kind:"fix",text:"Bunu mu demek istediniz: “"+val+"”"});
   }
@@ -871,7 +874,7 @@ function rewind(i, regenerate){
   current.messages=current.messages.slice(0,u); saveChats(); openChat(current);
   if(regenerate) send(text); else { input.value=text; autosize(); syncSend(); input.focus(); }
 }
-async function send(text){
+async function send(text){ lastUserText=String(text||"");
   text=String(text||"").trim().slice(0,4000); if(!text) return;
   cancelActive(); stopSpeech();
   if(!current){ current={id:Date.now().toString(36)+Math.random().toString(36).slice(2,6), title:text.slice(0,48), updated:Date.now(), messages:[]}; chats.unshift(current); }
