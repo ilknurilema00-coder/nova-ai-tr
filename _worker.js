@@ -400,9 +400,12 @@ function searchTerms(q) {
   return q.replace(/[?!.,;:"“”'’]/g, " ").replace(/\b(nedir|ne|nasıl|nasil|mı|mi|mu|mü|bana|söyle|soyle|anlat|lütfen|lutfen|acaba|hakkında|hakkinda|bilgi|ver|nova)\b/gi, " ").replace(/\s+/g, " ").trim().slice(0, 120) || q.slice(0, 120);
 }
 
-async function news(q) {
+async function news(q, exact) {
   // Önce Bing Haberler (kısa özetleriyle), olmazsa Google Haberler. Biri engellenirse diğeri devreye girer.
-  const terms = searchTerms(q);
+  // Birebir isim: Bing tırnaklı aramada boş dönüyor; tırnaksız arayıp ismin bütün kelimelerini içerenleri tutuyoruz
+  const terms = exact || searchTerms(q);
+  const mustHave = exact ? keyWords(exact).filter(w => !/^(parti|partisi|derne|vakf|şirket|holding|kulüb|grubu|örgüt|hareket|sendika)/.test(w)).map(w => w.slice(0, Math.max(4, w.length - 2))) : [];
+  const strict = list => !mustHave.length ? list : list.filter(x => { const low = (x.title + " " + x.snippet).toLocaleLowerCase("tr"); return mustHave.every(w => low.includes(w)); });
   const sortTrim = list => list.filter(x => x.title && /^https:\/\//.test(x.url)).sort((a, b) => (b.date || "").localeCompare(a.date || "")).slice(0, 7);
   try {
     const xml = await getText(`https://www.bing.com/news/search?q=${encodeURIComponent(terms)}&format=rss&setlang=tr-TR&cc=TR&mkt=tr-TR`, 6000);
@@ -413,8 +416,10 @@ async function news(q) {
       let site = tag(it, "News:Source"); try { site = site || new URL(url).hostname.replace(/^www\./, ""); } catch {}
       return { title: tag(it, "title"), url, site, date: isNaN(d) ? "" : d.toISOString().slice(0, 10), snippet: tag(it, "description").slice(0, 220) };
     }));
-    if (list.length) return list;
+    const kept = strict(list);
+    if (kept.length || exact) return kept;
   } catch {}
+  if (exact) return [];   // Google Haberler bağlantıları okunamıyor; birebir aramada yedeğe gerek yok
   const xml = await getText(`https://news.google.com/rss/search?q=${encodeURIComponent(terms)}&hl=tr&gl=TR&ceid=TR:tr`);
   return sortTrim(xml.split("<item>").slice(1, 11).map(it => {
     const full = tag(it, "title"); const site = tag(it, "source") || (full.split(" - ").pop() || "");
@@ -567,7 +572,7 @@ async function webSearch(q) {
   for (const [term, plain] of tries) { try { const r = await run(term, plain); if (r.length) return r; } catch {} }
   return [];
 }
-const SKIP_HOSTS = /(youtube\.com|youtu\.be|instagram\.com|facebook\.com|tiktok\.com|x\.com|twitter\.com|linkedin\.com|pinterest\.)/i;
+const SKIP_HOSTS = /(news\.google\.com|youtube\.com|youtu\.be|instagram\.com|facebook\.com|tiktok\.com|x\.com|twitter\.com|linkedin\.com|pinterest\.)/i;
 function pageText(html) {
   html = html.replace(/<(script|style|noscript|svg|nav|footer|header|form|iframe|aside|select|button)\b[\s\S]*?<\/\1>/gi, " ").replace(/<!--[\s\S]*?-->/g, " ");
   html = html.replace(/<\/(p|div|li|tr|h[1-6]|td|th|section|article|blockquote|dd|dt)>/gi, " ¶¶ ").replace(/<br\s*\/?>/gi, " ¶¶ ");
@@ -656,20 +661,40 @@ async function groqBrowse(q, env) {
   } catch { return null; } finally { clearTimeout(t); }
 }
 
+// Soru belirli bir kurum/parti/kişi adı içeriyorsa o adı çıkar (birebir aramak için)
+function entityPhrase(q) {
+  let p = String(q).replace(/[?!.,;:"“”]+/g, " ").replace(/\s+/g, " ").trim();
+  p = p.replace(/\b(nedir|kimdir|kim|ne demek|hakkında|bilgi|bilgiler|ver|verir misin|anlat|anlatır mısın|söyle|nerede|ne zaman|kuruldu mu|var mı|nasıl)\b.*$/i, "").trim();
+  p = p.replace(/^(bana|şu|bu)\s+/i, "").trim();
+  const words = p.split(" ");
+  if (words.length < 2 || words.length > 7) return "";
+  if (!ENTITY_RE.test(p) && !/[A-ZÇĞİÖŞÜ]/.test(p.slice(1)) && !/^[A-ZÇĞİÖŞÜ]/.test(p)) return "";
+  return p;
+}
+
+// Birebir isim sorularında genel sonuçlardan sadece ismin ayırt edici kelimelerini içerenleri tut
+const onTopicStrict = ent => x => { const words = keyWords(ent).filter(w => !/^(parti|partisi)/.test(w)).map(w => w.slice(0, Math.max(4, w.length - 2))); const low = (x.title + " " + x.snippet).toLocaleLowerCase("tr"); return words.every(w => low.includes(w)); };
 async function webContext(q, env) {
   const wantFx = FX_RE.test(q), wantWeather = WEATHER_RE.test(q), wantMarket = MARKET_RE.test(q) || /\b[A-ZÇĞİÖŞÜ]{5}\b/.test(q) && /(fiyat|kaç|ne kadar|hisse|yüksel|düş)/i.test(q);
   const wantSport = SPORT_RE.test(q);
   const structured = wantFx || wantWeather || wantMarket;
-  const jobs = [news(q), structured || wantSport ? Promise.resolve([]) : wiki(q), structured ? Promise.resolve([]) : webSearch(q)];
+  const ent = structured ? "" : entityPhrase(q);
+  const entNoVe = ent && / ve /i.test(ent) ? ent.replace(/ ve /gi, " ") : "";
+  const jobs = [news(q), structured || wantSport ? Promise.resolve([]) : wiki(q), structured ? Promise.resolve([]) : webSearch(ent || q),
+    ent ? news(q, ent).catch(() => []) : Promise.resolve([]), entNoVe ? news(q, entNoVe).catch(() => []) : Promise.resolve([])];
   jobs.push(wantFx ? fx() : Promise.resolve(null), wantWeather ? weather(q) : Promise.resolve(null));
   jobs.push(wantMarket || wantFx ? markets(q).catch(() => null) : Promise.resolve(null));
-  const [n, w, ws, f, h, mk] = (await Promise.allSettled(jobs)).map(r => r.status === "fulfilled" ? r.value : null);
+  const [n0, w, ws, e1, e2, f, h, mk] = (await Promise.allSettled(jobs)).map(r => r.status === "fulfilled" ? r.value : null);
+  // Birebir isim sonuçları en başa
+  const exactHits = [...(e1 || []), ...(e2 || [])].filter((x, i, a) => a.findIndex(y => y.url === x.url) === i);
+  for (const x of exactHits) x.exact = true;
+  const n = [...exactHits, ...(n0 || []).filter(x => !exactHits.some(y => y.url === x.url))];
   const facts = [], sources = [];
   if (mk) { facts.push(mk.fact); sources.push(mk.source); }
   for (const x of [f, h]) if (x) { facts.push(x.fact); sources.push(x.source); }
   // Sıra: web sonuçları (en alakalı) → haberler → Vikipedi. Haber ağırlıklı sorularda haberler önce.
   const newsFirst = NEWS_HINT_RE.test(q) || wantSport;
-  const ordered = newsFirst ? [...(n || []).slice(0, 4), ...(ws || []), ...(n || []).slice(4), ...(w || [])] : [...(ws || []), ...(n || []), ...(w || [])];
+  const ordered = exactHits.length ? [...exactHits, ...(ws || []).filter(onTopicStrict(ent)), ...(n0 || []).filter(onTopicStrict(ent))] : newsFirst ? [...(n || []).slice(0, 4), ...(ws || []), ...(n || []).slice(4), ...(w || [])] : [...(ws || []), ...(n || []), ...(w || [])];
   for (const s of ordered) if (sources.length < 7 && !sources.some(x => x.url === s.url)) sources.push(s);
   // Hazır veriyle cevaplanmayan sorularda en iyi sayfaları açıp içini oku
   if (!structured || !facts.length) await readPages(sources.filter(s => !s.read && s.site !== "Yahoo Finance"), q, 3);
@@ -692,6 +717,7 @@ function webPrompt(web) {
     "Haberlerde tarihleri belirt. Sonuçlarda olmayan güncel bilgiyi (fiyat, skor, kim ne açıkladı) uydurma; bulamadıysan açıkça söyle. Sonuçlar birbiriyle çelişiyorsa bunu belirt.",
     "CEVAP ÜSLUBU: Sonuçlardaki güncel bilgiyi DOĞRUDAN ve NET ver (rakamları, saatleri, isimleri yaz). Cevabı SEN ver: kullanıcıyı ASLA 'şu siteye bakın', 'resmi siteyi ziyaret edin', 'kontrol edebilirsiniz' diye başka yere yönlendirme; kaynak numaraları zaten gösteriliyor. Kaynakların altındaki 'sayfadan' metinleri sayfaların içinden okunmuş gerçek içeriktir; cevabı önce oralarda ara. Bilgi sonuçlarda YOKSA uydurma; sadece 'bunu bulamadım' de ve bulabildiğin en yakın bilgiyi ver.",
     "'Son', 'en son', 'son maçlar', 'son haberler' denince sonuçlardaki EN YENİ tarihli olanları ver; aylar önceki bir şeyi 'son' diye sunma. Bir maçın hangi turnuvada (lig, kupa, hazırlık maçı) oynandığı sonuçlarda açıkça yazmıyorsa turnuva adı uydurma.",
+    "İSİM KURALI (çok önemli): Kullanıcı belirli bir parti, kurum, şirket, kişi ya da ürün adı sorduysa YALNIZCA o isimle ilgili bilgi ver. Sonuçlarda adı BENZEYEN başka bir parti/kurum/kişi varsa onu sorulan şeymiş gibi ANLATMA (ör. 'Anadolu ve Cumhuriyet Partisi' sorulduysa 'Anadolu Birliği Partisi'ni ya da 'Cumhuriyetçi Türk Partisi'ni anlatma). Sorulan ad sonuçlarda ufak yazım farkıyla (ör. 've' olmadan) geçiyorsa onu kullan ve hangi haberde nasıl geçtiğini söyle. Sorulan ad sonuçlarda hiç geçmiyorsa 'Bu isimle ilgili bilgi bulamadım' de; uygunsa 'Şunu mu demek istediniz: …?' diye sor. Az bilinen bir kurum hakkında sonuçlarda tek bir haber bile varsa o bilgiyi ver; 'bilinmiyor' diye geçiştirme.",
     "MAÇ VE ETKİNLİKLER: Sonuçlarda bir maçın skoru ancak o maç bugün ya da daha önce oynanmışsa ve skor açıkça yazıyorsa verilir. Tarihi bugünden sonra olan maç/etkinlik HENÜZ OLMADI: skor ya da sonuç yazma, 'X tarihinde oynanacak' de. Bugün oynanan bir maçın skoru sonuçlarda yoksa 'skor henüz sonuçlarda yok' de; tahminle skor yazma. Maç listesi verirken her maçın tarihini, saatini ve 'oynandı / oynanacak' durumunu belirt.",
     "Sonuçlarda sorulan bilginin yalnızca bir kısmı varsa bulduğun kısmı ver, eksik kalanı tek cümleyle belirt. Sonuçlarda hiç olmayan rakam, saat, uçuş numarası, skor gibi verileri asla uydurma; örnek ya da temsili veri üretme.",
     "Yukarıda PİYASA VERİLERİ, döviz ya da hava durumu gibi rakamlar varsa bunlar CANLI veridir: 'canlı veriye erişemiyorum', 'çekemiyorum', 'şu siteye bakın' gibi cümleler KESİNLİKLE yazma. Rakamları doğrudan, düzenli bir tabloyla ver; yükselen/düşenleri, yüzde değişimleri ve veri saatini belirt. Kaynak listesine ayrıca link sıralama.",
