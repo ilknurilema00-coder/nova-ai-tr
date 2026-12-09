@@ -52,7 +52,18 @@ export default {
         return json({ error: "sunucu", detay: String(err && err.message || err).slice(0, 200) }, 500);
       }
     }
-    if (url.pathname === "/api/durum") return status(request, env);
+    if (url.pathname === "/api/tani-gemini") {   // GEÇİCİ teşhis (anahtarı göstermez)
+    const out = {};
+    for (const model of ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-3.5-flash", "gemini-3.1-flash-lite"]) {
+      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, { method: "POST", headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY || "" },
+        body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: "Bugün Fenerbahçe maçı saat kaçta? Kısa cevap ver." }] }], tools: [{ google_search: {} }], generationConfig: { maxOutputTokens: 200 } }) });
+      const j = await r.json().catch(() => ({}));
+      const c = j.candidates && j.candidates[0];
+      out[model] = { status: r.status, err: j.error && (j.error.status + ": " + String(j.error.message).slice(0, 220)), text: c && c.content && c.content.parts ? c.content.parts.map(p => p.text || "").join("").slice(0, 160) : null, chunks: c && c.groundingMetadata && (c.groundingMetadata.groundingChunks || []).length };
+    }
+    return json(out);
+  }
+  if (url.pathname === "/api/durum") return status(request, env);
     if (url.pathname.startsWith("/api/hesap/")) {
       try {
         return await account(request, env, url);
