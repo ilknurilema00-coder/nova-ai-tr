@@ -52,7 +52,15 @@ export default {
         return json({ error: "sunucu", detay: String(err && err.message || err).slice(0, 200) }, 500);
       }
     }
-    if (url.pathname === "/api/durum") return status(request, env);
+    if (url.pathname === "/api/tani-arama") {   // GEÇİCİ: Groq arama aracının ham çıktısı
+    const q = String(url.searchParams.get("q") || "Fenerbahçe maçı bugün saat kaçta").slice(0, 200);
+    const res = await fetch(GROQ_URL, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${env.GROQ_API_KEY}` },
+      body: JSON.stringify({ model: "openai/gpt-oss-20b", reasoning_effort: "low", max_tokens: 300, temperature: 0, tool_choice: "required", tools: [{ type: "browser_search" }], messages: [{ role: "user", content: q }] }) });
+    const j = await res.json().catch(() => ({}));
+    const msg = j.choices && j.choices[0] && j.choices[0].message || {};
+    return json({ status: res.status, err: j.error, usage: j.usage, keys: Object.keys(msg), executed_tools: msg.executed_tools, annotations: msg.annotations, content: (msg.content || "").slice(0, 300) });
+  }
+  if (url.pathname === "/api/durum") return status(request, env);
     if (url.pathname.startsWith("/api/hesap/")) {
       try {
         return await account(request, env, url);
