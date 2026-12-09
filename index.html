@@ -169,6 +169,7 @@ dialog::backdrop{background:#000a}
 .m.user{flex-direction:column;align-items:flex-end}
 .m.user .edit{background:none;border:0;color:var(--mute);font-size:12.5px;padding:4px 6px;opacity:0}
 .m.user:hover .edit,.m.user:focus-within .edit{opacity:1}
+.gsug{margin-top:10px;max-width:100%;overflow:hidden}
 .b table{border-collapse:collapse;max-width:100%;margin:.4em 0 .9em;font-size:14.5px;display:block;overflow-x:auto;-webkit-overflow-scrolling:touch}
 .b th,.b td{min-width:5.5em;max-width:24em;vertical-align:top}
 @media(max-width:700px){.b table{font-size:13.5px}.b th,.b td{min-width:6.5em}}
@@ -696,7 +697,7 @@ const wide=()=>matchMedia("(min-width:821px)").matches;
 function newChat(){ cancelActive(); current=null; msgsEl.innerHTML=""; main.classList.add("empty"); ataturkUntil=0; renderChats(); if(wide()) input.focus(); }
 function openChat(c){
   cancelActive(); current=c; msgsEl.innerHTML="";
-  c.messages.forEach((m,i)=>addMsg(m.role, m.content, m.notes||[], i, m.sources));
+  c.messages.forEach((m,i)=>addMsg(m.role, m.content, m.notes||[], i, m.sources, m.suggest));
   main.classList.toggle("empty", !c.messages.length); renderChats(); scrollDown(true);
 }
 $("newChat").onclick=()=>{ showView("chat"); newChat(); app.classList.remove("drawer"); };
@@ -783,12 +784,12 @@ function harvestTags(text, me){
 function note(me,n){ me.notes.push(n); addNote(me.el,n); }
 
 /* ---------- mesajlar ---------- */
-function addMsg(role, content, notes=[], idx=-1, sources=null){
+function addMsg(role, content, notes=[], idx=-1, sources=null, suggest=""){
   const el=document.createElement("div"); el.className="m "+(role==="user"?"user":"ai"); el.dataset.i=idx;
   if(role==="user"){ el.innerHTML=`<div class="b"></div><button type="button" class="edit">✏️ Düzenle</button>`; el.querySelector(".b").textContent=content; }
   else el.innerHTML=`<div class="av"></div><div class="b"><div class="notes"></div><div class="txt"></div><div class="tools"><button type="button" class="copy">Kopyala</button><button type="button" class="say">Sesli oku</button><button type="button" class="redo">🔄 Yeniden yaz</button></div></div>`;
   msgsEl.appendChild(el);
-  if(role!=="user"){ el._sources=sources||[]; setAi(el, content); notes.forEach(n=>addNote(el,n)); }
+  if(role!=="user"){ el._sources=sources||[]; el._suggest=suggest||""; setAi(el, content); notes.forEach(n=>addNote(el,n)); }
   return el;
 }
 function setAi(el, text, streaming=false){
@@ -802,6 +803,11 @@ function setAi(el, text, streaming=false){
     if(!box){ box=document.createElement("div"); box.className="srcs"; el.querySelector(".txt").after(box); }
     box.innerHTML=`<b>🌐 Kaynaklar</b>`+src.map((s,i)=>`<a href="${esc(s.url)}" target="_blank" rel="noopener nofollow"><span>${i+1}</span>${esc(s.title)}<em>${esc(s.site||"")}${s.date?" · "+esc(s.date):""}</em></a>`).join("");
   } else if(box&&!src.length) box.remove();
+  // Google Araması önerisi (Google'ın kullanım şartı gereği gösterilir); stilleri sayfayı etkilemesin diye gölge DOM'da
+  if(el._suggest&&!streaming&&!el.querySelector(".gsug")){
+    const g=document.createElement("div"); g.className="gsug"; (el.querySelector(".srcs")||el.querySelector(".txt")).after(g);
+    try{ g.attachShadow({mode:"open"}).innerHTML=el._suggest; }catch(_){ g.remove(); }
+  }
 }
 function addNote(el, n){ const d=document.createElement("div"); d.className="note"+(n.kind==="learn"?" learn":""); d.textContent=n.text; el.querySelector(".notes").appendChild(d); }
 function scrollDown(force){ const near=logEl.scrollHeight-logEl.scrollTop-logEl.clientHeight<160; if(force||near) logEl.scrollTop=logEl.scrollHeight; }
@@ -913,7 +919,7 @@ async function send(text){ lastUserText=String(text||"");
         if(!line.startsWith("data:")) continue;
         const data=line.slice(5).trim(); if(data==="[DONE]") continue;
         try{ const d=JSON.parse(data);
-          if(d.nova){ me.sources=Array.isArray(d.nova.sources)?d.nova.sources.slice(0,8):[]; el._sources=me.sources; if(!speaking) setStatus("Düşünüyor…"); continue; }
+          if(d.nova){ me.sources=Array.isArray(d.nova.sources)?d.nova.sources.slice(0,12):[]; el._sources=me.sources; me.suggest=typeof d.nova.suggest==="string"?d.nova.suggest.slice(0,12000):""; el._suggest=me.suggest; if(!speaking) setStatus("Düşünüyor…"); continue; }
           const piece=d.choices&&d.choices[0]&&d.choices[0].delta&&d.choices[0].delta.content; if(piece) me.raw+=piece; }catch(_){}
       }
       harvestTags(me.raw, me); answer=visible(me.raw);
@@ -927,7 +933,7 @@ async function send(text){ lastUserText=String(text||"");
     answer=e&&e.message&&!/abort|network|fetch/i.test(e.message)?e.message:"Bağlantıda bir sorun oldu, tekrar dener misin?";
   }
   setAi(el,answer,false); feedSpeech(me.raw||answer,true);
-  me.chat.messages.push({role:"assistant", content:answer, notes:me.notes, sources:me.sources||[]}); me.chat.updated=Date.now(); saveChats();
+  me.chat.messages.push({role:"assistant", content:answer, notes:me.notes, sources:me.sources||[], ...(me.suggest?{suggest:me.suggest}:{})}); me.chat.updated=Date.now(); saveChats();
   active=null; busy=false; if(!speaking) mode="idle"; setStatus(speaking?"Konuşuyor…":idleText()); syncSend(); scrollDown();
 }
 function cancelActive(){

@@ -29,7 +29,8 @@ a{color:#43d9ff}
     <li><b>Hesap açarsan</b> e-posta adresin ya da kullanıcı adın, istersen adın ve şifren saklanır. Şifren düz metin olarak değil, geri çözülemeyen bir yöntemle (PBKDF2) şifrelenerek tutulur. Sohbetlerin, not defterlerin, kod dosyaların, planların ve kuralların her cihazdan ulaşabilmen için hesabına bağlı olarak sunucumuzda (Cloudflare) saklanır.</li>
     <li>E-posta adresine pazarlama ya da başka bir e-posta göndermiyoruz; bilgilerini kimseye satmıyoruz.</li>
     <li>Hesabını istediğin zaman, menüdeki <b>Hesabımı sil</b> ile kalıcı olarak silebilirsin; tüm sohbetlerin, not defterlerin, kodların ve verilerin de silinir.</li>
-    <li>Yazdığın mesaj, cevap üretilmesi için yapay zekâ hizmet sağlayıcımıza (Groq, ABD) gönderilir. Güncel bilgi gereken sorularda mesajın ilgili kısmı arama için haber, hava durumu ve kur servislerine iletilebilir. Hesap açmadıysan sohbet içeriğini kendi sunucumuzda saklamayız.</li>
+    <li>Güncel bilgi gereken sorularda mesajın, internette arama yapıp kaynaklı cevap üretilmesi için Google Gemini API'ye (Google Arama ile) gönderilebilir. Google, ücretsiz hizmet kapsamında bu içerikleri ürünlerini geliştirmek için kullanabilir ve içerikler insan incelemeciler tarafından okunabilir; bu yüzden NOVA'ya kişisel ya da hassas bilgi (TC kimlik no, şifre, sağlık bilgisi vb.) yazmamanı öneririz.</li>
+    <li>Yazdığın mesaj, cevap üretilmesi için yapay zekâ hizmet sağlayıcılarımıza (Groq, ABD; yedek olarak Cloudflare Workers AI) gönderilir. Güncel bilgi gereken sorularda mesajın ilgili kısmı arama için haber, hava durumu ve kur servislerine iletilebilir. Hesap açmadıysan sohbet içeriğini kendi sunucumuzda saklamayız.</li>
     <li>Günlük mesaj sınırını uygulamak için IP adresinden üretilen bir sayaç en fazla 48 saat tutulur.</li>
   </ul>
 

@@ -244,6 +244,22 @@ async function chat(request, env, url) {
   if (body.web === true) {
     const q = ctxQ;
     const prevSources = followUp && Array.isArray(body.prevSources) ? body.prevSources.filter(x => x && /^https:\/\//.test(x.url || "") && !/news\.google\.com/.test(x.url)).slice(0, 8).map(x => ({ title: String(x.title || "").slice(0, 140), url: String(x.url).slice(0, 500), site: String(x.site || "").slice(0, 60), date: "", snippet: "" })) : [];
+    // 1) Gemini + Google Araması (anahtar varsa): hazır güvenilir verilerle birlikte
+    if (env.GEMINI_API_KEY) {
+      const sf = await structuredFacts(q.slice(0, 300), env).catch(() => ({ facts: [], sources: [] }));
+      const gsys = systemPrompt(rules, ataturk, TEACH_RE.test(lastUser)) + "\n\n" + geminiPrompt(sf);
+      const g = await geminiGrounded(gsys, messages, env);
+      if (g && (g.grounded || sf.facts.length)) {
+        let content = normCites(g.content);
+        // Kullanıcıyı siteye yönlendiren ya da sahte tamlık iddia eden cümleleri çıkar
+        for (const iss of styleIssues(content)) { if (/geçmiş bir tarih/.test(iss)) continue; const sent = (iss.match(/^'([^']+)'/) || [])[1]; if (sent) content = content.split("\n").map(l => l.includes(sent.slice(0, 40)) ? l.replace(sent, "").trim() : l).filter(l => l !== "").join("\n"); }
+        await setCount(env, key, used + 1);
+        const sources = [...g.sources, ...sf.sources.filter(x => !g.sources.some(y => y.url === x.url))].slice(0, 12);
+        const meta = `data: ${JSON.stringify({ nova: { web: true, sources, suggest: g.suggest || "" } })}\n\n`;
+        return new Response(sseFromText(meta, g.model, content), { headers: { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-store", "x-nova-kalan": String(Math.max(0, limit - used - 1)), "x-nova-limit": String(limit) } });
+      }
+    }
+    // 2) Gemini yoksa ya da kotası dolduysa: Groq araştırma düzeni
     try { web = await webContext(q.slice(0, 300), env, prevSources, lastUser); } catch { web = null; }
   }
   const sys = systemPrompt(rules, ataturk, TEACH_RE.test(String(messages[messages.length - 1].content || ""))) + (web ? "\n\n" + webPrompt(web) : "");
@@ -251,7 +267,8 @@ async function chat(request, env, url) {
 
   // İnternetli cevaplar: önce tamamını al, kaynaklarla doğrula, sonra gönder
   if (web) {
-    const v = await verifiedAnswer(payload, web, String(messages[messages.length - 1].content || ""), env);
+    let v = await verifiedAnswer(payload, web, String(messages[messages.length - 1].content || ""), env);
+    if (!v) { const w = await workersAI(sys, messages, env); if (w) v = { model: w.model, content: normCites(w.content) }; }
     if (!v) return json({ error: "yogun" }, 503);
     await setCount(env, key, used + 1);
     const meta = `data: ${JSON.stringify({ nova: { web: true, sources: web.sources.map(({ title, url, site, date }) => ({ title, url, site, date })) } })}\n\n`;
@@ -265,7 +282,15 @@ async function chat(request, env, url) {
     try { const e = await res.json(); fails.push(model.split("/").pop() + ": " + res.status + " " + String((e.error && e.error.message) || "").replace(/org_[a-z0-9]+/gi, "org").slice(0, 160)); } catch { fails.push(model + ": " + res.status); }
     // 429 (yoğun / kota) ya da 5xx: sıradaki modeli dene
   }
-  if (!upstream) return json({ error: "yogun", detay: fails }, 503);
+  if (!upstream) {
+    // Groq dolu: önce Gemini (aramasız), sonra Cloudflare Workers AI
+    const alt = (await geminiGrounded(sys, messages, env, false)) || (await workersAI(sys, messages, env));
+    if (alt) {
+      await setCount(env, key, used + 1);
+      return new Response(sseFromText("", alt.model, alt.content), { headers: { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-store", "x-nova-kalan": String(Math.max(0, limit - used - 1)), "x-nova-limit": String(limit) } });
+    }
+    return json({ error: "yogun", detay: fails }, 503);
+  }
 
   await setCount(env, key, used + 1);
   let out = upstream.body;
@@ -807,7 +832,7 @@ function sseFromText(meta, model, text) {
   const parts = text.match(/[\s\S]{1,48}/g) || [""];
   return new ReadableStream({
     async start(c) {
-      c.enqueue(enc.encode(meta));
+      if (meta) c.enqueue(enc.encode(meta));
       for (const p of parts) { c.enqueue(enc.encode(`data: ${JSON.stringify({ model, choices: [{ index: 0, delta: { content: p } }] })}\n\n`)); await new Promise(r => setTimeout(r, 12)); }
       c.enqueue(enc.encode(`data: ${JSON.stringify({ model, choices: [{ index: 0, delta: {}, finish_reason: "stop" }] })}\n\ndata: [DONE]\n\n`));
       c.close();
@@ -931,6 +956,88 @@ Görevin cevap yazmak değil, cevabın geçtiği GERÇEK sayfaları bulmak:
       for (const f of found) if (!sources.some(s => s.url === f.url)) sources.push({ title: f.title, url: f.url, site: host(f.url), date: "", snippet: f.snippet });
       return { sources };
     } catch {} finally { clearTimeout(t); }
+  }
+  return null;
+}
+
+// ---------------------------------------------------------------------------
+// GEMINI + GOOGLE ARAMASI (internetli sorular için birincil beyin)
+// Gemini cevabı yazarken Google'da arar; kullandığı sayfaları ve hangi cümlenin hangi
+// kaynağa dayandığını döndürür. Anahtar yoksa ya da kota dolarsa Groq düzenine düşülür.
+// ---------------------------------------------------------------------------
+const GEMINI_MODELS = ["gemini-2.5-flash", "gemini-2.5-flash-lite"];
+async function geminiGrounded(system, messages, env, search = true) {
+  if (!env.GEMINI_API_KEY) return null;
+  const contents = messages.slice(-12).map(m => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: String(m.content || "").slice(0, 6000) }] }));
+  const models = env.GEMINI_MODEL ? [env.GEMINI_MODEL, ...GEMINI_MODELS] : GEMINI_MODELS;
+  for (const model of models) {
+    const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 45000);
+    try {
+      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+        method: "POST", signal: ctl.signal,
+        headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
+        body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents, ...(search ? { tools: [{ google_search: {} }] } : {}), generationConfig: { temperature: search ? 0.2 : 0.5, maxOutputTokens: 2048 } }),
+      });
+      if (!res.ok) continue;
+      const j = await res.json();
+      const cand = j.candidates && j.candidates[0];
+      const parts = (cand && cand.content && cand.content.parts) || [];
+      let text = parts.map(p => p.text || "").join("");
+      if (!text.trim()) continue;
+      const gm = cand.groundingMetadata || {};
+      const chunks = (gm.groundingChunks || []).map(c => c.web).filter(Boolean);
+      // Kaynak numaralarını cümlelerin sonuna yerleştir (indeksler UTF-8 bayt cinsinden)
+      const supports = (gm.groundingSupports || []).filter(s => s.segment && s.segment.endIndex != null && (s.groundingChunkIndices || []).length)
+        .sort((a, b) => b.segment.endIndex - a.segment.endIndex);
+      if (supports.length) {
+        let bytes = new TextEncoder().encode(text);
+        for (const s of supports) {
+          const mark = " " + [...new Set(s.groundingChunkIndices)].slice(0, 3).map(i => `[${i + 1}]`).join("");
+          const end = Math.min(s.segment.endIndex, bytes.length);
+          const ins = new TextEncoder().encode(mark);
+          const out = new Uint8Array(bytes.length + ins.length); out.set(bytes.subarray(0, end)); out.set(ins, end); out.set(bytes.subarray(end), end + ins.length); bytes = out;
+        }
+        text = new TextDecoder().decode(bytes);
+      }
+      const sources = chunks.map(c => ({ title: String(c.title || c.domain || "Kaynak").slice(0, 140), url: String(c.uri || ""), site: String(c.domain || c.title || "").slice(0, 60), date: "" })).filter(s => /^https:\/\//.test(s.url));
+      const suggest = gm.searchEntryPoint && gm.searchEntryPoint.renderedContent ? String(gm.searchEntryPoint.renderedContent).slice(0, 20000) : "";
+      return { model, content: text.trim(), sources, suggest, grounded: chunks.length > 0 };
+    } catch {} finally { clearTimeout(t); }
+  }
+  return null;
+}
+function geminiPrompt(sf) {
+  return [
+    "İNTERNET: Bu soruyu cevaplamadan önce Google Araması aracını MUTLAKA kullan; gerekirse birden fazla arama yap (Türkçe, gerekirse İngilizce). Cevabını yalnızca bulduğun güncel sayfalara ve aşağıdaki hazır verilere dayandır.",
+    "DOĞRULUK: Aramada bulamadığın hiçbir isim, sayı, tarih, saat, skor, fiyat ya da bağlantıyı yazma; tahmin yürütme. Bilgi gerçekten yoksa yalnızca 'bunu bulamadım' de ve bulabildiğin en yakın bilgiyi ver.",
+    "ÜSLUP: Cevabı doğrudan ve eksiksiz ver; liste/tablo isteniyorsa tam liste ver. Kullanıcıyı 'şu siteye bakın', 'kontrol edebilirsiniz' diye başka yere YÖNLENDİRME. Kaynak listesi ayrıca gösterileceği için sonunda bağlantı sıralama. Tarihleri BUGÜN'e göre doğru zamanda yaz (geçmişse 'oldu/çıktı', gelecekse 'olacak').",
+    sf.facts.length ? "GÜVENİLİR HAZIR VERİLER (az önce resmi servislerden çekildi; aramayla çelişirse bunları esas al):\n" + sf.facts.join("\n\n") : "",
+  ].filter(Boolean).join("\n");
+}
+// Hazır, güvenilir veriler (yapay zekâ çağrısı olmadan): maçlar, piyasalar, döviz, hava, resmi parti kaydı
+async function structuredFacts(q, env) {
+  q = expandQuery(q);
+  const jobs = [
+    SPORT_RE.test(q) || TR_TEAMS.some(t => t[2].test(q)) ? sportsData(q).catch(() => null) : null,
+    MARKET_RE.test(q) || FX_RE.test(q) ? markets(q).catch(() => null) : null,
+    FX_RE.test(q) ? fx().catch(() => null) : null,
+    WEATHER_RE.test(q) ? weather(q).catch(() => null) : null,
+    partyRegistry(q, env).catch(() => null),
+  ];
+  const res = await Promise.all(jobs.map(j => j || Promise.resolve(null)));
+  const facts = [], sources = [];
+  for (const r of res) if (r && r.fact) { facts.push(r.fact); if (r.source) sources.push(r.source); }
+  return { facts, sources };
+}
+// Son çare: Cloudflare Workers AI (hesaba "AI" bağlantısı eklendiyse)
+async function workersAI(system, messages, env) {
+  if (!env.AI) return null;
+  for (const model of ["@cf/meta/llama-3.3-70b-instruct-fp8-fast", "@cf/meta/llama-3.1-8b-instruct"]) {
+    try {
+      const r = await env.AI.run(model, { messages: [{ role: "system", content: system }, ...messages.slice(-10).map(m => ({ role: m.role, content: String(m.content).slice(0, 4000) }))], max_tokens: 1200, temperature: 0.3 });
+      const text = r && (r.response || (r.choices && r.choices[0] && r.choices[0].message && r.choices[0].message.content));
+      if (text) return { model, content: String(text).trim() };
+    } catch {}
   }
   return null;
 }
