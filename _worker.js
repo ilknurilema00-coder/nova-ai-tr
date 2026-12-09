@@ -717,6 +717,23 @@ function contextText(web, question) {
   // Groq'un kendi yazdığı arama özeti doğrulama kaynağı sayılmaz (kendisi uydurma içerebilir)
   return lowTr([question, ...(web.facts || []).filter(f => !/^Web araştırma özeti/.test(f)), ...web.sources.filter(s => !s.fromBrowse).map(s => `${s.title} ${s.snippet || ""}`)].join("\n"));
 }
+const AYLAR = ["ocak", "şubat", "mart", "nisan", "mayıs", "haziran", "temmuz", "ağustos", "eylül", "ekim", "kasım", "aralık"];
+// Konudan bağımsız üslup/mantık kontrolleri: geçmiş tarihe gelecek zaman, kullanıcıyı siteye yönlendirme, sahte tamlık iddiası
+function styleIssues(answer) {
+  const issues = [];
+  const today = new Date(Date.now() + 3 * 3600e3); const t0 = Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate());
+  for (const sent of answer.split(/(?<=[.!?])\s+|\n+/)) {
+    const low = lowTr(sent);
+    for (const m of low.matchAll(/(\d{1,2})\s+(ocak|şubat|mart|nisan|mayıs|haziran|temmuz|ağustos|eylül|ekim|kasım|aralık)\s+(\d{4})/g)) {
+      const d = Date.UTC(+m[3], AYLAR.indexOf(m[2]), +m[1]);
+      if (d < t0 && /\p{L}+(acak|ecek|acaktır|ecektir|acağı|eceği)\b/u.test(low) && !/(oynanacak|yapılacak|açıklanacak)\s+(olan|maç)/.test(low)) issues.push(`'${sent.trim().slice(0, 90)}' cümlesinde ${m[0]} geçmiş bir tarih ama gelecek zaman kullanılmış (bugünden önce olmuş: geçmiş zamanla yaz)`);
+    }
+    if (/(kaynağa|kaynaklara|siteye|sitesine|adresine|sayfasına|linke)\s+(bakabilir|göz atabilir|ulaşabilir|gidebilir)|ziyaret ed(in|ebilirsin|ebilirsiniz)|kontrol edebilirsin|kontrol edebilirsiniz|resmi (siteden|sitesinden) (öğrenebilir|takip)/i.test(sent)) issues.push(`'${sent.trim().slice(0, 90)}' cümlesi kullanıcıyı siteye yönlendiriyor: bilgi sonuçlarda varsa kendin ver, yoksa yalnızca 'bunu bulamadım' de`);
+    if (/(yalnızca|sadece)\s+(bu|şu|bunlar|şunlar|bu iki|bu üç|\d+)\b[^.]*\b(var|yer alıyor|bulunuyor|mevcut)/i.test(sent)) issues.push(`'${sent.trim().slice(0, 90)}' kesin tamlık iddiası; kaynaklar eksik olabilir, 'bulabildiğim kadarıyla' de`);
+    if (/(çalışma planı|not defteri|kod alanı)[*_\s]*bölüm/i.test(sent)) issues.push(`'${sent.trim().slice(0, 60)}' konu dışı site özelliği önerisi; çıkar`);
+  }
+  return issues;
+}
 function unsupportedClaims(answer, ctx) {
   const bad = new Set();
   const ctxTimes = new Set((ctx.match(/\b([01]?\d|2[0-3])[:.][0-5]\d\b/g) || []).map(t => t.replace(".", ":").padStart(5, "0")));
@@ -769,18 +786,21 @@ async function verifiedAnswerRaw(payload, web, question, env) {
   if (!first) return null;
   const ctx = contextText(web, question);
   let bad = unsupportedClaims(first.content, ctx);
-  if (!bad.length) return first;
+  const style = styleIssues(first.content);
+  if (!bad.length && !style.length) return first;
   // Modele hatasını göster, düzeltsin
   const fix = await groqOnce({ ...payload, messages: [...payload.messages, { role: "assistant", content: first.content },
-    { role: "user", content: `KONTROL: Cevabındaki şu bilgiler internet sonuçlarında YOK, uydurulmuş: ${bad.join("; ")}. Cevabı yeniden yaz: bu bilgileri TAMAMEN çıkar, yalnızca sonuçlarda açıkça yazanları ver; sonuçlarda olmayan kısım için 'bunu sonuçlarda bulamadım' de. Bu kontrol notundan bahsetme.` }] }, env);
+    { role: "user", content: `KONTROL (kullanıcı görmez): ${bad.length ? `Cevabındaki şu bilgiler internet sonuçlarında YOK, uydurulmuş: ${bad.join("; ")}. Bunları TAMAMEN çıkar. ` : ""}${style.length ? `Şu sorunları düzelt: ${style.join(" | ")}. ` : ""}Cevabı baştan, düzeltilmiş haliyle yaz; yalnızca sonuçlarda açıkça yazanları ver, sonuçlarda olmayan kısım için 'bunu bulamadım' de. Bu kontrol notundan ve önceki taslaktan bahsetme.` }] }, env);
   if (fix) {
     // Kullanıcı ilk taslağı görmedi: 'önceki cevabımda hata…' gibi cümleleri at
     fix.content = fix.content.replace(/^[^\n]*(önceki cevab|yukarıdaki cevab|özür dilerim|kusura bakma|hata yap)[^\n]*\n+/i, "").trim();
     const bad2 = unsupportedClaims(fix.content, ctx);
+    // Üslup sorunları ikinci kez de sürerse ilgili cümleleri çıkar
+    for (const iss of styleIssues(fix.content)) { const sent = (iss.match(/^'([^']+)'/) || [])[1]; if (sent) fix.content = fix.content.split("\n").filter(l => !l.includes(sent.slice(0, 40))).join("\n"); }
     if (!bad2.length) return fix;
     return { model: fix.model, content: stripUnsupported(fix.content, bad2) };
   }
-  return { model: first.model, content: stripUnsupported(first.content, bad) };
+  return { model: first.model, content: bad.length ? stripUnsupported(first.content, bad) : first.content };
 }
 function sseFromText(meta, model, text) {
   const enc = new TextEncoder();
