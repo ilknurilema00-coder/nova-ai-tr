@@ -136,7 +136,7 @@ function limitOf(env) {
 async function status(request, env) {
   const { key: qk, limit, user } = await quota(request, env);
   const used = await getCount(env, qk);
-  return json({ limit, kalan: Math.max(0, limit - used), beyin: !!env.GROQ_API_KEY, hesap: !!env.NOVA_DB,
+  return json({ limit, kalan: Math.max(0, limit - used), beyin: !!env.GROQ_API_KEY, gemini: !!env.GEMINI_API_KEY, yedekAI: !!env.AI, hesap: !!env.NOVA_DB,
     kullanici: user ? { ad: user.display, giris: user.login } : null });
 }
 
