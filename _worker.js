@@ -586,7 +586,7 @@ async function webSearch(q) {
   for (const [term, plain] of tries) { try { const r = await run(term, plain); if (r.length) return r; } catch {} }
   return [];
 }
-const SKIP_HOSTS = /(news\.google\.com|youtube\.com|youtu\.be|instagram\.com|facebook\.com|tiktok\.com|x\.com|twitter\.com|linkedin\.com|pinterest\.)/i;
+const SKIP_HOSTS = /(wikipedia\.org|news\.google\.com|youtube\.com|youtu\.be|instagram\.com|facebook\.com|tiktok\.com|x\.com|twitter\.com|linkedin\.com|pinterest\.)/i;
 function pageText(html) {
   html = html.replace(/<(script|style|noscript|svg|nav|footer|header|form|iframe|aside|select|button)\b[\s\S]*?<\/\1>/gi, " ").replace(/<!--[\s\S]*?-->/g, " ");
   html = html.replace(/<\/(p|div|li|tr|h[1-6]|td|th|section|article|blockquote|dd|dt)>/gi, " ¶¶ ").replace(/<br\s*\/?>/gi, " ¶¶ ");
@@ -635,6 +635,11 @@ async function readPages(list, q, n = 4) {
       if (titleHits >= 2) {
         const seen = new Set(); txt = "";
         for (const l of lines) { const k = l.slice(0, 80); if (seen.has(k)) continue; seen.add(k); const piece = l.length > 180 ? l.slice(0, 180) + "…" : l; if (txt.length + piece.length > 2000) break; txt += (txt ? " | " : "") + piece; }
+        // Kişi adlarını (Ad SOYAD) ve unvanları ayrıca çıkar ki model gözden kaçırmasın
+        const all = lines.join(" | ");
+        const names = [...new Set((all.match(/(?<![\p{L}])[A-ZÇĞİÖŞÜ][a-zçğıöşü]+(?: [A-ZÇĞİÖŞÜ][a-zçğıöşü]+)? [A-ZÇĞİÖŞÜ]{3,}(?![\p{L}])/gu) || []))].filter(n => !/(Üniversitesi|Fakültesi|Bakanlığı|Partisi|Derneği|Kurulu|Müdürlüğü|Belediyesi|Lisesi) /.test(n)).slice(0, 30);
+        const titles = [...new Set(lines.filter(l => l.length < 70 && /(başkan|yardımcı|sekreter|sözcü|sayman|üye|müdür|koordinatör|yönetim kurulu)/i.test(l)))].slice(0, 20);
+        if (names.length || titles.length) txt = `[Sayfada geçen kişi adları: ${names.join(", ") || "-"}; unvanlar: ${titles.join(", ") || "-"}] ` + txt;
       } else txt = relevantChunks(lines, q);
       if (txt.length > 80) { s.snippet = txt; s.read = true; }
     } catch {}
@@ -756,6 +761,8 @@ async function verifiedAnswer(payload, web, question, env) {
   const fix = await groqOnce({ ...payload, messages: [...payload.messages, { role: "assistant", content: first.content },
     { role: "user", content: `KONTROL: Cevabındaki şu bilgiler internet sonuçlarında YOK, uydurulmuş: ${bad.join("; ")}. Cevabı yeniden yaz: bu bilgileri TAMAMEN çıkar, yalnızca sonuçlarda açıkça yazanları ver; sonuçlarda olmayan kısım için 'bunu sonuçlarda bulamadım' de. Bu kontrol notundan bahsetme.` }] }, env);
   if (fix) {
+    // Kullanıcı ilk taslağı görmedi: 'önceki cevabımda hata…' gibi cümleleri at
+    fix.content = fix.content.replace(/^[^\n]*(önceki cevab|yukarıdaki cevab|özür dilerim|kusura bakma|hata yap)[^\n]*\n+/i, "").trim();
     const bad2 = unsupportedClaims(fix.content, ctx);
     if (!bad2.length) return fix;
     return { model: fix.model, content: stripUnsupported(fix.content, bad2) };
