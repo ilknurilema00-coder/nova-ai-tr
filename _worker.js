@@ -248,6 +248,14 @@ async function chat(request, env, url) {
   const sys = systemPrompt(rules, ataturk, TEACH_RE.test(String(messages[messages.length - 1].content || ""))) + (web ? "\n\n" + webPrompt(web) : "");
   const payload = { messages: [{ role: "system", content: sys }, ...messages], stream: true, temperature: web ? 0.2 : 0.4, max_tokens: 1400 };
 
+  // İnternetli cevaplar: önce tamamını al, kaynaklarla doğrula, sonra gönder
+  if (web) {
+    const v = await verifiedAnswer(payload, web, String(messages[messages.length - 1].content || ""), env);
+    if (!v) return json({ error: "yogun" }, 503);
+    await setCount(env, key, used + 1);
+    const meta = `data: ${JSON.stringify({ nova: { web: true, sources: web.sources.map(({ title, url, site, date }) => ({ title, url, site, date })) } })}\n\n`;
+    return new Response(sseFromText(meta, v.model, v.content), { headers: { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-store", "x-nova-kalan": String(Math.max(0, limit - used - 1)), "x-nova-limit": String(limit) } });
+  }
   let upstream = null; const fails = [];
   for (const model of MODELS) {
     const res = await groqCall(model, payload, env);
@@ -615,7 +623,7 @@ async function readPages(list, q, n = 4) {
   const picks = list.filter(s => !SKIP_HOSTS.test(s.url) && !/\.pdf($|\?)/i.test(s.url)).slice(0, n);
   await Promise.all(picks.map(async s => {
     try {
-      const html = await getText(s.url, 5000, { accept: "text/html", "accept-language": "tr-TR,tr;q=0.9" });
+      const html = await getText(s.url, 5000, { "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36", accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8", "accept-language": "tr-TR,tr;q=0.9,en;q=0.8" });
       const txt = relevantChunks(pageText(html.slice(0, 600000)), q);
       if (txt.length > 80) { s.snippet = txt; s.read = true; }
     } catch {}
@@ -675,6 +683,156 @@ async function partyRegistry(q, env) {
     fact: `RESMİ SİYASİ PARTİ KAYDI (Yargıtay Cumhuriyet Başsavcılığı siyasi parti sicili, az önce çekildi; Türkiye'de kayıtlı ${list.length} parti var):\n${lines.join("\n")}\nBu resmi sicil kaydıdır. Sicil gecikmeli güncellenebilir: haberlerde farklı bir genel başkan geçiyorsa ikisini de söyle ve farkı belirt (ör. 'resmi sicilde X görünüyor, haberlere göre Y').`,
     source: { title: `Yargıtay Cumhuriyet Başsavcılığı – ${details[0].ad}`, url: `https://www.yargitaycb.gov.tr/sipar/${details[0].id}`, site: "yargitaycb.gov.tr", date: "" },
   };
+}
+
+// ---------------------------------------------------------------------------
+// DOĞRULAMA: İnternetli cevaplarda cevaptaki saat, skor ve "Takım – Takım" eşleşmeleri
+// kaynak metinlerinde gerçekten geçiyor mu? Geçmiyorsa model düzeltmeye zorlanır,
+// yine olmazsa doğrulanamayan satırlar cevaptan çıkarılır.
+// ---------------------------------------------------------------------------
+const lowTr = s => String(s || "").toLocaleLowerCase("tr");
+function contextText(web, question) {
+  return lowTr([question, ...(web.facts || []), ...web.sources.map(s => `${s.title} ${s.snippet || ""}`)].join("\n"));
+}
+function unsupportedClaims(answer, ctx) {
+  const bad = new Set();
+  const ctxTimes = new Set((ctx.match(/\b([01]?\d|2[0-3])[:.][0-5]\d\b/g) || []).map(t => t.replace(".", ":").padStart(5, "0")));
+  for (const t of answer.match(/\b([01]?\d|2[0-3])[:.][0-5]\d\b/g) || []) {
+    const n = t.replace(".", ":").padStart(5, "0");
+    if (!ctxTimes.has(n)) bad.add(t);
+  }
+  // Skorlar: "3-0", "1 - 1" (tarih aralıkları ve yüzdeler hariç)
+  for (const m of answer.matchAll(/(?<![\d.,/%])(\d{1,2})\s*[-–]\s*(\d{1,2})(?![\d.,/%]|\s*(?:Aralık|Ocak|Şubat|Mart|Nisan|Mayıs|Haziran|Temmuz|Ağustos|Eylül|Ekim|Kasım|yaş|gün|saat|dakika))/giu)) {
+    const re = new RegExp(`(?<!\\d)${m[1]}\\s*[-–]\\s*${m[2]}(?!\\d)`);
+    if (!re.test(ctx)) bad.add(m[0].trim());
+  }
+  // Eşleşmeler: "Fenerbahçe – Alanyaspor", "Liverpool - Real Madrid"
+  const word = "[A-ZÇĞİÖŞÜ][\\p{L}.'’]+(?:\\s[A-ZÇĞİÖŞÜ][\\p{L}.'’]+){0,2}";
+  for (const m of answer.matchAll(new RegExp(`(${word})\\s+[-–]\\s+(${word})`, "gu"))) {
+    const key = x => lowTr(x.split(/\s/)[0]).replace(/['’].*$/, "").slice(0, 5);
+    const a = key(m[1]), b = key(m[2]);
+    if (a.length < 3 || b.length < 3) continue;
+    // İkisi de kaynakta, birbirine yakın (aynı başlık/özet içinde) geçmeli
+    const ok = ctx.split(/\n|(?<=[.!?])\s/).some(line => line.includes(a) && line.includes(b));
+    if (!ok) bad.add(`${m[1]} – ${m[2]}`);
+  }
+  return [...bad];
+}
+function stripUnsupported(answer, bad) {
+  const lines = answer.split("\n");
+  const keep = lines.filter(l => !bad.some(b => l.includes(b)));
+  let out = keep.join("\n").replace(/\n{3,}/g, "\n\n").trim();
+  // Başlığı kalıp satırı kalmayan tabloyu temizle
+  out = out.replace(/(\|[^\n]*\|\n\|[\s:|-]+\|\n?)(?!\|)/g, "");
+  return out + "\n\n_Bazı bilgiler kaynaklarda doğrulanamadığı için çıkarıldı._";
+}
+async function groqOnce(payload, env) {
+  for (const model of MODELS) {
+    const res = await groqCall(model, { ...payload, stream: false }, env);
+    if (res.ok) { const j = await res.json().catch(() => null); const c = j && j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content; if (c) return { model, content: String(c) }; }
+    if (res.status === 401 || res.status === 403) return null;
+  }
+  return null;
+}
+async function verifiedAnswer(payload, web, question, env) {
+  const first = await groqOnce(payload, env);
+  if (!first) return null;
+  const ctx = contextText(web, question);
+  let bad = unsupportedClaims(first.content, ctx);
+  if (!bad.length) return first;
+  // Modele hatasını göster, düzeltsin
+  const fix = await groqOnce({ ...payload, messages: [...payload.messages, { role: "assistant", content: first.content },
+    { role: "user", content: `KONTROL: Cevabındaki şu bilgiler internet sonuçlarında YOK, uydurulmuş: ${bad.join("; ")}. Cevabı yeniden yaz: bu bilgileri TAMAMEN çıkar, yalnızca sonuçlarda açıkça yazanları ver; sonuçlarda olmayan kısım için 'bunu sonuçlarda bulamadım' de. Bu kontrol notundan bahsetme.` }] }, env);
+  if (fix) {
+    const bad2 = unsupportedClaims(fix.content, ctx);
+    if (!bad2.length) return fix;
+    return { model: fix.model, content: stripUnsupported(fix.content, bad2) };
+  }
+  return { model: first.model, content: stripUnsupported(first.content, bad) };
+}
+function sseFromText(meta, model, text) {
+  const enc = new TextEncoder();
+  const parts = text.match(/[\s\S]{1,48}/g) || [""];
+  return new ReadableStream({
+    async start(c) {
+      c.enqueue(enc.encode(meta));
+      for (const p of parts) { c.enqueue(enc.encode(`data: ${JSON.stringify({ model, choices: [{ index: 0, delta: { content: p } }] })}\n\n`)); await new Promise(r => setTimeout(r, 12)); }
+      c.enqueue(enc.encode(`data: ${JSON.stringify({ model, choices: [{ index: 0, delta: {}, finish_reason: "stop" }] })}\n\ndata: [DONE]\n\n`));
+      c.close();
+    },
+  });
+}
+
+// ---------------------------------------------------------------------------
+// MAÇ VERİLERİ (ESPN herkese açık servis): günün maçları, takımların oynadığı/oynayacağı maçlar, puan durumu.
+// Haber sitelerinden okumaya göre çok daha güvenilir; saatler Türkiye saatine çevrilir.
+// ---------------------------------------------------------------------------
+const ESPN = "https://site.api.espn.com/apis/site/v2/sports/soccer/";
+const TR_TEAMS = [["Fenerbahçe", 436, /fenerbah|fener\b/i, "Fenerbahce"], ["Galatasaray", 432, /galatasaray|cimbom/i, "Galatasaray"], ["Beşiktaş", 1895, /beşiktaş|besiktas|bjk|kartal/i, "Besiktas"],
+  ["Trabzonspor", 997, /trabzon/i, "Trabzonspor"], ["Başakşehir", 7914, /başakşehir|basaksehir/i, "Istanbul Basaksehir"], ["Kocaelispor", 995, /kocaelispor/i, "Kocaelispor"], ["Samsunspor", 11429, /samsunspor/i, "Samsunspor"],
+  ["Göztepe", 789, /göztepe|goztepe/i, "Goztepe"], ["Kasımpaşa", 6870, /kasımpaşa|kasimpasa/i, "Kasimpasa"], ["Konyaspor", 7648, /konyaspor/i, "Konyaspor"], ["Alanyaspor", 9078, /alanyaspor/i, "Alanyaspor"],
+  ["Rizespor", 7656, /rizespor/i, "Caykur Rizespor"], ["Gaziantep FK", 20070, /gaziantep/i, "Gaziantep FK"], ["Eyüpspor", 20729, /eyüpspor|eyupspor/i, "Eyupspor"], ["Gençlerbirliği", 996, /gençlerbirliği|genclerbirligi/i, "Genclerbirligi"],
+  ["Erzurumspor", 19267, /erzurum/i, "Erzurum BB"], ["Amedspor", 132335, /amed/i, "Amed SFK"], ["Çorum FK", 132334, /çorum|corum/i, "Çorum FK"]];
+const LEAGUES = [["tur.1", "Süper Lig"], ["uefa.champions", "Şampiyonlar Ligi"], ["uefa.europa", "Avrupa Ligi"], ["uefa.europa.conf", "Konferans Ligi"], ["tur.cup", "Türkiye Kupası"],
+  ["eng.1", "Premier Lig"], ["esp.1", "LaLiga"], ["ita.1", "Serie A"], ["ger.1", "Bundesliga"], ["fra.1", "Ligue 1"]];
+const trName = n => (TR_TEAMS.find(t => t[3] === n) || [n])[0];
+const GUN = ["Pazar", "Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi"], AY = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"];
+const trTime = iso => { const d = new Date(new Date(iso).getTime() + 3 * 3600e3); return `${d.getUTCDate()} ${AY[d.getUTCMonth()]} ${GUN[d.getUTCDay()]} ${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}`; };
+function matchLine(e, lgName) {
+  const c = e.competitions[0]; const st = c.status.type;
+  const home = c.competitors.find(x => x.homeAway === "home") || c.competitors[0], away = c.competitors.find(x => x.homeAway === "away") || c.competitors[1];
+  const sc = x => (x.score && typeof x.score === "object") ? x.score.displayValue : x.score;
+  const durum = st.completed ? `OYNANDI, skor ${sc(home)}-${sc(away)}` : st.state === "in" ? `ŞU AN OYNANIYOR (${c.status.displayClock || ""}), anlık skor ${sc(home)}-${sc(away)}` : "oynanacak";
+  return `${trTime(e.date)} | ${lgName} | ${trName(home.team.displayName)} – ${trName(away.team.displayName)} | ${durum}`;
+}
+const BROWSER_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+async function espnJson(url) { return JSON.parse(await getText(url, 7000, { "user-agent": BROWSER_UA, accept: "application/json" })); }
+async function sportsData(q) {
+  const low = lowTr(q);
+  const teams = TR_TEAMS.filter(t => t[2].test(q));
+  const lines = [], used = [];
+  const now = Date.now();
+  if (teams.length) {
+    for (const t of teams.slice(0, 2)) {
+      const all = [];
+      await Promise.all(LEAGUES.slice(0, 5).map(async ([lg, name]) => {
+        for (const fx of ["", "?fixture=true"]) {
+          try { const d = await espnJson(`${ESPN}${lg}/teams/${t[1]}/schedule${fx}`); for (const e of d.events || []) all.push([e, name]); } catch {}
+        }
+      }));
+      const uniq = all.filter(([e], i) => all.findIndex(([x]) => x.id === e.id) === i).sort((a, b) => new Date(a[0].date) - new Date(b[0].date));
+      const past = uniq.filter(([e]) => e.competitions[0].status.type.completed).slice(-5);
+      const live = uniq.filter(([e]) => e.competitions[0].status.type.state === "in");
+      const next = uniq.filter(([e]) => !e.competitions[0].status.type.completed && e.competitions[0].status.type.state !== "in").slice(0, 4);
+      if (past.length) lines.push(`${t[0]} — SON OYNADIĞI MAÇLAR (eskiden yeniye):\n` + past.map(([e, n]) => matchLine(e, n)).join("\n"));
+      if (live.length) lines.push(`${t[0]} — ŞU AN OYNANAN:\n` + live.map(([e, n]) => matchLine(e, n)).join("\n"));
+      if (next.length) lines.push(`${t[0]} — SIRADAKİ MAÇLARI:\n` + next.map(([e, n]) => matchLine(e, n)).join("\n"));
+      used.push(t[0]);
+    }
+  }
+  const standingsOnly = /puan durumu|puan tablosu|sıralama|siralama|kaçıncı|kacinci|lider/i.test(q) && !/bugün|bugun|dün|yarın|yarin|hangi maç|maç var|maç programı|fikstür/i.test(q);
+  if (!teams.length && !standingsOnly) {
+    const tr = new Date(now + 3 * 3600e3); let off = 0;
+    if (/yarın|yarin/i.test(q)) off = 1; else if (/dün|dun\b/i.test(q)) off = -1;
+    const day = new Date(tr.getTime() + off * 864e5);
+    const ymd = `${day.getUTCFullYear()}${String(day.getUTCMonth() + 1).padStart(2, "0")}${String(day.getUTCDate()).padStart(2, "0")}`;
+    const res = await Promise.all(LEAGUES.map(async ([lg, name]) => { try { const d = await espnJson(`${ESPN}${lg}/scoreboard?dates=${ymd}`); return (d.events || []).map(e => matchLine(e, name)); } catch { return []; } }));
+    const all = res.flat();
+    // ESPN gün sınırı UTC; Türkiye saatiyle o güne düşmeyenleri at
+    const label = `${day.getUTCDate()} ${AY[day.getUTCMonth()]}`;
+    const today = all.filter(l => l.startsWith(label + " "));
+    lines.push(`${label} ${GUN[day.getUTCDay()]} MAÇ PROGRAMI (Süper Lig, Türkiye Kupası, Avrupa kupaları ve büyük Avrupa ligleri; Türkiye saati):\n` + (today.length ? today.sort().join("\n") : "Bu liglerde o gün maç yok."));
+  }
+  if (/puan durumu|puan tablosu|sıralama|siralama|kaçıncı|kacinci|lider/i.test(q)) {
+    try {
+      const d = await espnJson("https://site.api.espn.com/apis/v2/sports/soccer/tur.1/standings");
+      const e = d.children[0].standings.entries.map(x => { const s = Object.fromEntries(x.stats.map(v => [v.name, v.displayValue])); return { n: trName(x.team.displayName), r: +s.rank, p: s.points, o: s.gamesPlayed, av: s.pointDifferential }; }).sort((a, b) => a.r - b.r);
+      lines.push("SÜPER LİG PUAN DURUMU (sıra. takım: puan, oynanan maç, averaj):\n" + e.map(x => `${x.r}. ${x.n}: ${x.p} puan, ${x.o} maç, averaj ${x.av}`).join("\n"));
+    } catch {}
+  }
+  if (!lines.length) return null;
+  return { fact: "MAÇ VERİLERİ (ESPN maç servisi, az önce çekildi; saatler Türkiye saati; bu veri haberlerden daha güvenilirdir, çelişirse bunu esas al):\n" + lines.join("\n\n"),
+    source: { title: `ESPN maç programı ve sonuçları${used.length ? " – " + used.join(", ") : ""}`, url: used.length ? `https://www.espn.com/soccer/team/_/id/${TR_TEAMS.find(t => t[0] === used[0])[1]}` : "https://www.espn.com/soccer/scoreboard", site: "ESPN", date: "" } };
 }
 
 const WMO = { 0: "açık", 1: "çoğunlukla açık", 2: "parçalı bulutlu", 3: "kapalı", 45: "sisli", 48: "kırağılı sis", 51: "hafif çisenti", 53: "çisenti", 55: "yoğun çisenti", 61: "hafif yağmurlu", 63: "yağmurlu", 65: "kuvvetli yağmurlu", 66: "dondurucu yağmur", 67: "kuvvetli dondurucu yağmur", 71: "hafif kar yağışlı", 73: "kar yağışlı", 75: "yoğun kar yağışlı", 77: "kar taneli", 80: "hafif sağanak", 81: "sağanak", 82: "şiddetli sağanak", 85: "kar sağanağı", 86: "yoğun kar sağanağı", 95: "gök gürültülü fırtına", 96: "dolu ile fırtına", 99: "şiddetli dolulu fırtına" };
@@ -761,12 +919,14 @@ async function webContext(q, env) {
   jobs.push(wantFx ? fx() : Promise.resolve(null), wantWeather ? weather(q) : Promise.resolve(null));
   jobs.push(wantMarket || wantFx ? markets(q).catch(() => null) : Promise.resolve(null));
   jobs.push(structured ? Promise.resolve(null) : partyRegistry(q, env).catch(() => null));
-  const [n0, w, ws, e1, e2, f, h, mk, party] = (await Promise.allSettled(jobs)).map(r => r.status === "fulfilled" ? r.value : null);
+  jobs.push(wantSport || TR_TEAMS.some(t => t[2].test(q)) ? sportsData(q).catch(() => null) : Promise.resolve(null));
+  const [n0, w, ws, e1, e2, f, h, mk, party, sp] = (await Promise.allSettled(jobs)).map(r => r.status === "fulfilled" ? r.value : null);
   // Birebir isim sonuçları en başa
   const exactHits = [...(e1 || []), ...(e2 || [])].filter((x, i, a) => a.findIndex(y => y.url === x.url) === i);
   for (const x of exactHits) x.exact = true;
   const n = [...exactHits, ...(n0 || []).filter(x => !exactHits.some(y => y.url === x.url))];
   const facts = [], sources = [];
+  if (sp) { facts.push(sp.fact); sources.push(sp.source); }
   if (party) { facts.push(party.fact); sources.push(party.source); }
   if (mk) { facts.push(mk.fact); sources.push(mk.source); }
   for (const x of [f, h]) if (x) { facts.push(x.fact); sources.push(x.source); }
@@ -776,7 +936,7 @@ async function webContext(q, env) {
   for (const s of ordered) if (sources.length < 7 && !sources.some(x => x.url === s.url)) sources.push(s);
   // Hazır veriyle cevaplanmayan sorularda en iyi sayfaları açıp içini oku
   if (!structured || !facts.length) await readPages(sources.filter(s => !s.read && s.site !== "Yahoo Finance"), q, 3);
-  const readCount = sources.filter(s => s.read).length;
+  const readCount = sources.filter(s => s.read && (s.snippet || "").length > 300).length;
   // Sayfalardan yeterli içerik çıkmadıysa Groq'un kendi web aramasıyla destekle
   if (!facts.length && readCount < 2) {
     const b = await groqBrowse(q, env);
