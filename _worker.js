@@ -52,18 +52,7 @@ export default {
         return json({ error: "sunucu", detay: String(err && err.message || err).slice(0, 200) }, 500);
       }
     }
-    if (url.pathname === "/api/tani-gemini") {   // GEÇİCİ teşhis (anahtarı göstermez)
-    const out = {};
-    for (const [model, tools] of [["gemini-3.5-flash-lite", true], ["gemini-3.5-flash-lite", false], ["gemini-3.1-flash-lite", false], ["gemini-3.5-flash", false], ["gemma-4-31b-it", false]]) {
-      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, { method: "POST", headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY || "" },
-        body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: "Bugün Fenerbahçe maçı saat kaçta? Kısa cevap ver." }] }], ...(tools ? { tools: [{ google_search: {} }] } : {}), generationConfig: { maxOutputTokens: 200 } }) });
-      const j = await r.json().catch(() => ({}));
-      const c = j.candidates && j.candidates[0];
-      out[model + (tools ? " +arama" : "")] = { status: r.status, err: j.error && (j.error.status + ": " + String(j.error.message).slice(0, 220)), text: c && c.content && c.content.parts ? c.content.parts.map(p => p.text || "").join("").slice(0, 160) : null, chunks: c && c.groundingMetadata && (c.groundingMetadata.groundingChunks || []).length };
-    }
-    return json(out);
-  }
-  if (url.pathname === "/api/durum") return status(request, env);
+    if (url.pathname === "/api/durum") return status(request, env);
     if (url.pathname.startsWith("/api/hesap/")) {
       try {
         return await account(request, env, url);
@@ -817,15 +806,22 @@ async function verifiedAnswer(payload, web, question, env) {
   if (r) r.content = normCites(r.content);
   return r;
 }
+// İnternetli cevabı yazan model: önce Gemini (topladığımız sayfaları okur), kota dolarsa Groq
+async function writerOnce(payload, env) {
+  const [sysMsg, ...rest] = payload.messages;
+  const g = await geminiGrounded(String(sysMsg.content), rest, env, false).catch(() => null);
+  if (g && g.content) return { model: g.model, content: g.content };
+  return groqOnce(payload, env);
+}
 async function verifiedAnswerRaw(payload, web, question, env) {
-  const first = await groqOnce(payload, env);
+  const first = await writerOnce(payload, env);
   if (!first) return null;
   const ctx = contextText(web, question);
   let bad = unsupportedClaims(first.content, ctx);
   const style = styleIssues(first.content);
   if (!bad.length && !style.length) return first;
   // Modele hatasını göster, düzeltsin
-  const fix = await groqOnce({ ...payload, messages: [...payload.messages, { role: "assistant", content: first.content },
+  const fix = await writerOnce({ ...payload, messages: [...payload.messages, { role: "assistant", content: first.content },
     { role: "user", content: `KONTROL (kullanıcı görmez): ${bad.length ? `Cevabındaki şu bilgiler internet sonuçlarında YOK, uydurulmuş: ${bad.join("; ")}. Bunları TAMAMEN çıkar. ` : ""}${style.length ? `Şu sorunları düzelt: ${style.join(" | ")}. ` : ""}Cevabı baştan, düzeltilmiş haliyle yaz; yalnızca sonuçlarda açıkça yazanları ver, sonuçlarda olmayan kısım için 'bunu bulamadım' de. Bu kontrol notundan ve önceki taslaktan bahsetme.` }] }, env);
   if (fix) {
     // Kullanıcı ilk taslağı görmedi: 'önceki cevabımda hata…' gibi cümleleri at
@@ -976,9 +972,12 @@ Görevin cevap yazmak değil, cevabın geçtiği GERÇEK sayfaları bulmak:
 // Gemini cevabı yazarken Google'da arar; kullandığı sayfaları ve hangi cümlenin hangi
 // kaynağa dayandığını döndürür. Anahtar yoksa ya da kota dolarsa Groq düzenine düşülür.
 // ---------------------------------------------------------------------------
-const GEMINI_MODELS = ["gemini-2.5-flash", "gemini-2.5-flash-lite"];
+const GEMINI_MODELS = ["gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite"];
+// Ücretsiz anahtarda Google Araması kotası yoksa (429) bir süre aramalı denemeyi atla, boşuna bekletme
+let geminiSearchOffUntil = 0;
 async function geminiGrounded(system, messages, env, search = true) {
   if (!env.GEMINI_API_KEY) return null;
+  if (search && Date.now() < geminiSearchOffUntil) return null;
   const contents = messages.slice(-12).map(m => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: String(m.content || "").slice(0, 6000) }] }));
   const models = env.GEMINI_MODEL ? [env.GEMINI_MODEL, ...GEMINI_MODELS] : GEMINI_MODELS;
   for (const model of models) {
@@ -987,9 +986,9 @@ async function geminiGrounded(system, messages, env, search = true) {
       const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
         method: "POST", signal: ctl.signal,
         headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
-        body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents, ...(search ? { tools: [{ google_search: {} }] } : {}), generationConfig: { temperature: search ? 0.2 : 0.5, maxOutputTokens: 2048 } }),
+        body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents, ...(search ? { tools: [{ google_search: {} }] } : {}), generationConfig: { temperature: search ? 0.2 : 0.4, maxOutputTokens: 6000 } }),
       });
-      if (!res.ok) continue;
+      if (!res.ok) { if (search && res.status === 429) { geminiSearchOffUntil = Date.now() + 30 * 60e3; return null; } continue; }
       const j = await res.json();
       const cand = j.candidates && j.candidates[0];
       const parts = (cand && cand.content && cand.content.parts) || [];
