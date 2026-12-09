@@ -54,12 +54,12 @@ export default {
     }
     if (url.pathname === "/api/tani-gemini") {   // GEÇİCİ teşhis (anahtarı göstermez)
     const out = {};
-    for (const model of ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-3.5-flash", "gemini-3.1-flash-lite"]) {
+    for (const [model, tools] of [["gemini-3.5-flash-lite", true], ["gemini-3.5-flash-lite", false], ["gemini-3.1-flash-lite", false], ["gemini-3.5-flash", false], ["gemma-4-31b-it", false]]) {
       const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, { method: "POST", headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY || "" },
-        body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: "Bugün Fenerbahçe maçı saat kaçta? Kısa cevap ver." }] }], tools: [{ google_search: {} }], generationConfig: { maxOutputTokens: 200 } }) });
+        body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: "Bugün Fenerbahçe maçı saat kaçta? Kısa cevap ver." }] }], ...(tools ? { tools: [{ google_search: {} }] } : {}), generationConfig: { maxOutputTokens: 200 } }) });
       const j = await r.json().catch(() => ({}));
       const c = j.candidates && j.candidates[0];
-      out[model] = { status: r.status, err: j.error && (j.error.status + ": " + String(j.error.message).slice(0, 220)), text: c && c.content && c.content.parts ? c.content.parts.map(p => p.text || "").join("").slice(0, 160) : null, chunks: c && c.groundingMetadata && (c.groundingMetadata.groundingChunks || []).length };
+      out[model + (tools ? " +arama" : "")] = { status: r.status, err: j.error && (j.error.status + ": " + String(j.error.message).slice(0, 220)), text: c && c.content && c.content.parts ? c.content.parts.map(p => p.text || "").join("").slice(0, 160) : null, chunks: c && c.groundingMetadata && (c.groundingMetadata.groundingChunks || []).length };
     }
     return json(out);
   }
