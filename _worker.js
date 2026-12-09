@@ -52,15 +52,7 @@ export default {
         return json({ error: "sunucu", detay: String(err && err.message || err).slice(0, 200) }, 500);
       }
     }
-    if (url.pathname === "/api/tani-arama") {   // GEÇİCİ: Groq arama aracının ham çıktısı
-    const q = String(url.searchParams.get("q") || "Fenerbahçe maçı bugün saat kaçta").slice(0, 200);
-    const res = await fetch(GROQ_URL, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${env.GROQ_API_KEY}` },
-      body: JSON.stringify({ model: "openai/gpt-oss-20b", reasoning_effort: "low", max_tokens: 300, temperature: 0, tool_choice: "required", tools: [{ type: "browser_search" }], messages: [{ role: "user", content: q }] }) });
-    const j = await res.json().catch(() => ({}));
-    const msg = j.choices && j.choices[0] && j.choices[0].message || {};
-    return json({ status: res.status, err: j.error, usage: j.usage, keys: Object.keys(msg), executed_tools: msg.executed_tools, annotations: msg.annotations, content: (msg.content || "").slice(0, 300) });
-  }
-  if (url.pathname === "/api/durum") return status(request, env);
+    if (url.pathname === "/api/durum") return status(request, env);
     if (url.pathname.startsWith("/api/hesap/")) {
       try {
         return await account(request, env, url);
@@ -862,6 +854,54 @@ async function sportsData(q) {
     source: { title: `ESPN maç programı ve sonuçları${used.length ? " – " + used.join(", ") : ""}`, url: used.length ? `https://www.espn.com/soccer/team/_/id/${TR_TEAMS.find(t => t[0] === used[0])[1]}` : "https://www.espn.com/soccer/scoreboard", site: "ESPN", date: "" } };
 }
 
+// ---------------------------------------------------------------------------
+// GENEL ARAŞTIRMA (konudan bağımsız): Groq'un tarayıcı aracı soruyu arar ve en alakalı sayfaları açar.
+// Biz modelin özetini DEĞİL, açılan sayfaların gerçek metinlerini ve arama sonuçlarını kaynak olarak kullanırız.
+// ---------------------------------------------------------------------------
+function toolLines(out) { return String(out || "").split("\n").map(l => l.replace(/^L\d+:\s?/, "")).filter(l => l.trim()); }
+async function groqResearch(q, env) {
+  const today = new Date().toLocaleString("tr-TR", { timeZone: "Europe/Istanbul", dateStyle: "full", timeStyle: "short" });
+  const prompt = `Bugün: ${today} (Türkiye saati). Kullanıcının sorusu: "${q}"
+Görevin cevap yazmak değil, cevabın geçtiği GERÇEK sayfaları bulmak:
+1) browser_search ile ara. Soruyu en iyi bulduracak arama cümlesini sen yaz; gerekiyorsa tarihi ekle (ör. "9 Aralık 2026"), Türkçe ara, gerekirse İngilizce de ara.
+2) Sonuçlardan cevabı içerme ihtimali en yüksek 2-4 sayfayı browser.open ile AÇ (resmi siteler, güncel haberler, konunun uzman siteleri; tarihi soruya uygun olanlar).
+3) Açtığın sayfalarda cevap yoksa başka bir sonucu aç ya da farklı kelimelerle yeniden ara.
+4) Bitince yalnızca "BİTTİ" yaz.`;
+  for (const model of ["openai/gpt-oss-20b", "openai/gpt-oss-120b"]) {
+    const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 30000);
+    try {
+      const res = await fetch(GROQ_URL, { method: "POST", signal: ctl.signal, headers: { "content-type": "application/json", authorization: `Bearer ${env.GROQ_API_KEY}` },
+        body: JSON.stringify({ model, reasoning_effort: "low", max_tokens: 700, temperature: 0, tool_choice: "required", tools: [{ type: "browser_search" }], messages: [{ role: "user", content: prompt }] }) });
+      if (!res.ok) continue;
+      const j = await res.json(); const msg = j.choices && j.choices[0] && j.choices[0].message;
+      const tools = (msg && msg.executed_tools) || [];
+      const opened = [], found = [];
+      for (const tl of tools) {
+        const results = (tl.search_results && tl.search_results.results) || [];
+        if (/open/.test(tl.type || tl.name || "")) {
+          const lines = toolLines(tl.output);
+          const url = (results[0] && results[0].url) || (lines.find(l => /^https?:\/\//.test(l.trim())) || "").trim();
+          const body = lines.filter(l => !/^URL:$/.test(l.trim()) && l.trim() !== url).join(" ").replace(/\s+/g, " ").replace(/【[^】]*】/g, "").trim();
+          if (url && body.length > 60) opened.push({ url, title: (results[0] && results[0].title || lines[1] || url).replace(/ - viewing lines.*$/, "").slice(0, 140), text: body });
+        } else {
+          for (const r of results) if (r.url) found.push({ url: r.url, title: String(r.title || "").slice(0, 140), snippet: String(r.content || "").slice(0, 300) });
+        }
+      }
+      if (!opened.length && !found.length) continue;
+      const host = u => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return ""; } };
+      const sources = [];
+      for (const o of opened) {
+        const lines = o.text.split(/(?<=[.!?])\s+|\s(?=#{1,3}\s)/).map(s => s.trim()).filter(s => s.length > 20);
+        const full = o.text.length <= 1800 ? o.text : relevantChunks(lines, q, 1500) || o.text.slice(0, 1500);
+        sources.push({ title: o.title, url: o.url, site: host(o.url), date: "", snippet: full, read: true, opened: true });
+      }
+      for (const f of found) if (!sources.some(s => s.url === f.url)) sources.push({ title: f.title, url: f.url, site: host(f.url), date: "", snippet: f.snippet });
+      return { sources };
+    } catch {} finally { clearTimeout(t); }
+  }
+  return null;
+}
+
 const WMO = { 0: "açık", 1: "çoğunlukla açık", 2: "parçalı bulutlu", 3: "kapalı", 45: "sisli", 48: "kırağılı sis", 51: "hafif çisenti", 53: "çisenti", 55: "yoğun çisenti", 61: "hafif yağmurlu", 63: "yağmurlu", 65: "kuvvetli yağmurlu", 66: "dondurucu yağmur", 67: "kuvvetli dondurucu yağmur", 71: "hafif kar yağışlı", 73: "kar yağışlı", 75: "yoğun kar yağışlı", 77: "kar taneli", 80: "hafif sağanak", 81: "sağanak", 82: "şiddetli sağanak", 85: "kar sağanağı", 86: "yoğun kar sağanağı", 95: "gök gürültülü fırtına", 96: "dolu ile fırtına", 99: "şiddetli dolulu fırtına" };
 async function weather(q) {
   const m = q.match(/([A-ZÇĞİÖŞÜ][\p{L}]+(?:\s[A-ZÇĞİÖŞÜ][\p{L}]+)?)(?:'?(?:da|de|ta|te|nın|nin|nun|nün|ın|in|un|ün|ya|ye|a|e))?\s+(?:için\s+)?(?:bugün\s+|yarın\s+)?(?:hava|yağmur|kar|sıcaklık)/u)
@@ -947,8 +987,8 @@ async function webContext(q, env, prevSources = [], lastUser = "") {
   jobs.push(wantMarket || wantFx ? markets(q).catch(() => null) : Promise.resolve(null));
   jobs.push(structured ? Promise.resolve(null) : partyRegistry(q, env).catch(() => null));
   jobs.push(wantSport || TR_TEAMS.some(t => t[2].test(q)) ? sportsData(q).catch(() => null) : Promise.resolve(null));
-  const wantProgram = wantSport && /(bugün|bugun|yarın|yarin|bu akşam|bu aksam|hangi maç|maç var|maç programı|kanal|basketbol|voleybol|hentbol)/i.test(q);
-  jobs.push(wantProgram ? groqBrowse(q + " — futbol, basketbol (Basketbol Süper Ligi, EuroLeague, EuroCup), voleybol maçlarını saatleri ve Türkiye'deki yayın kanallarıyla listele", env).catch(() => null) : Promise.resolve(null));
+  // Genel araştırma: her konuda gerçek sayfaları bul ve aç (piyasa/döviz/hava gibi hazır verili sorular hariç)
+  jobs.push(!structured || wantSport ? groqResearch(q, env).catch(() => null) : Promise.resolve(null));
   const [n0, w, ws, e1, e2, f, h, mk, party, sp, pb] = (await Promise.allSettled(jobs)).map(r => r.status === "fulfilled" ? r.value : null);
   // Birebir isim sonuçları en başa
   const exactHits = [...(e1 || []), ...(e2 || [])].filter((x, i, a) => a.findIndex(y => y.url === x.url) === i);
@@ -956,14 +996,19 @@ async function webContext(q, env, prevSources = [], lastUser = "") {
   const n = [...exactHits, ...(n0 || []).filter(x => !exactHits.some(y => y.url === x.url))];
   const facts = [], sources = [];
   if (sp) { facts.push(sp.fact); sources.push(sp.source); }
-  if (pb) { facts.push(pb.fact); for (const s of pb.sources.slice(0, 3)) sources.push({ ...s, fromBrowse: true }); }
+  // Açılan gerçek sayfalar en başa (en güvenilir içerik), arama sonuçları sona
+  const research = pb && pb.sources || [];
   if (party) { facts.push(party.fact); sources.push(party.source); }
   if (mk) { facts.push(mk.fact); sources.push(mk.source); }
   for (const x of [f, h]) if (x) { facts.push(x.fact); sources.push(x.source); }
   // Sıra: web sonuçları (en alakalı) → haberler → Vikipedi. Haber ağırlıklı sorularda haberler önce.
   const newsFirst = NEWS_HINT_RE.test(q) || wantSport;
   const ordered = exactHits.length ? [...exactHits, ...(ws || []).filter(onTopicStrict(ent)), ...(n0 || []).filter(onTopicStrict(ent))] : newsFirst ? [...(n || []).slice(0, 4), ...(ws || []), ...(n || []).slice(4), ...(w || [])] : [...(ws || []), ...(n || []), ...(w || [])];
-  for (const s of ordered) if (sources.length < 7 && !sources.some(x => x.url === s.url)) sources.push(s);
+  // Önce gerçek olarak açılmış sayfalar, sonra arama sonuçları, sonra bizim haber/web sonuçlarımız
+  const openedPages = research.filter(s => s.opened), foundPages = research.filter(s => !s.opened);
+  for (const s of openedPages) if (sources.length < 6 && !sources.some(x => x.url === s.url)) sources.push(s);
+  const mixed = [...ordered.slice(0, 3), ...foundPages.slice(0, 4), ...ordered.slice(3)];
+  for (const s of mixed) if (sources.length < 9 && !sources.some(x => x.url === s.url)) sources.push(s);
   // Devam sorusu: önceki cevabın kaynak sayfalarını yeni soruya göre oku (ör. partinin "Genel İdare Kurulu" sayfası)
   if (prevSources.length) {
     const lq = lastUser || q;
@@ -974,14 +1019,11 @@ async function webContext(q, env, prevSources = [], lastUser = "") {
     for (const s of got.reverse()) { const i = sources.findIndex(x => x.url === s.url); if (i >= 0) sources.splice(i, 1); sources.unshift(s); }
     sources.splice(9);
   }
-  // Hazır veriyle cevaplanmayan sorularda en iyi sayfaları açıp içini oku
-  if (!structured || !facts.length) await readPages(sources.filter(s => !s.read && s.site !== "Yahoo Finance"), q, 3);
-  const readCount = sources.filter(s => s.read && (s.snippet || "").length > 300).length;
-  // Sayfalardan yeterli içerik çıkmadıysa Groq'un kendi web aramasıyla destekle
-  if (!facts.length && readCount < 2) {
-    const b = await groqBrowse(q, env);
-    if (b) { facts.push(b.fact); for (const s of b.sources) if (sources.length < 10 && !sources.some(x => x.url === s.url)) sources.push({ ...s, fromBrowse: true }); }
-  }
+  // Yeterince sayfa açılmadıysa bizim tarafta da en alakalı sayfaları açıp oku
+  if (sources.filter(s => s.read).length < 3 && (!structured || !facts.length)) await readPages(sources.filter(s => !s.read && s.site !== "Yahoo Finance" && s.site !== "ESPN"), lastUser ? q + " " + lastUser : q, 3);
+  // Modelin token sınırı için toplam metni dengele: okunmuş sayfalara öncelik
+  let budget = 9000;
+  for (const s of sources) { const lim = s.read ? 1800 : 220; if (s.snippet && s.snippet.length > lim) s.snippet = s.snippet.slice(0, lim) + "…"; budget -= (s.snippet || "").length; if (budget < 0 && !s.read) s.snippet = ""; }
   if (!facts.length && !sources.length) return null;
   return { facts, sources };
 }
