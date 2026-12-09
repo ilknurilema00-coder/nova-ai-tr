@@ -896,10 +896,22 @@ async function send(text){ lastUserText=String(text||"");
   busy=true; mode="think"; setStatus(useWeb===true?"🌐 İnternette arıyor…":"Düşünüyor…"); syncSend(); spokenUpTo=0;
   let answer="";
   try{
-    const res=await fetch("/api/chat",{method:"POST", signal:me.ctl.signal, headers:{"content-type":"application/json"},
+    const reqInit={method:"POST", signal:me.ctl.signal, headers:{"content-type":"application/json"},
       body:JSON.stringify({messages:me.chat.messages.slice(-20).map(m=>({role:m.role,content:m.content})), rules, ataturk:isAta, web:useWeb,
         // devam soruları için bir önceki cevabın kaynak sayfaları
-        prevSources:((me.chat.messages.filter(m=>m.role==="assistant").pop()||{}).sources||[]).filter(x=>/^https:\/\//.test(x.url||"")).slice(0,8).map(x=>({title:String(x.title||"").slice(0,140),url:x.url,site:String(x.site||"").slice(0,60)}))})});
+        prevSources:((me.chat.messages.filter(m=>m.role==="assistant").pop()||{}).sources||[]).filter(x=>/^https:\/\//.test(x.url||"")).slice(0,8).map(x=>({title:String(x.title||"").slice(0,140),url:x.url,site:String(x.site||"").slice(0,60)}))})};
+    // Yoğunlukta kullanıcıya hata göstermeden kendiliğinden tekrar dene (hak düşmez)
+    let res;
+    for(let deneme=0;;deneme++){
+      res=await fetch("/api/chat",reqInit);
+      if(res.status!==503||deneme>=3) break;
+      let e={}; try{ e=await res.clone().json(); }catch(_){}
+      if(e.error!=="yogun") break;
+      if(active!==me) return;
+      setStatus("Biraz yoğunluk var, cevabın hazırlanıyor…");
+      await new Promise(r=>setTimeout(r,[5000,10000,20000][deneme]));
+      if(active!==me) return;
+    }
     if(res.headers.get("x-nova-kalan")){ remaining=+res.headers.get("x-nova-kalan"); showRemaining(); }
     if(!res.ok){
       let err={}; try{ err=await res.json(); }catch(_){}
