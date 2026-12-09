@@ -703,7 +703,8 @@ async function partyRegistry(q, env) {
 // ---------------------------------------------------------------------------
 const lowTr = s => String(s || "").toLocaleLowerCase("tr");
 function contextText(web, question) {
-  return lowTr([question, ...(web.facts || []), ...web.sources.map(s => `${s.title} ${s.snippet || ""}`)].join("\n"));
+  // Groq'un kendi yazdığı arama özeti doğrulama kaynağı sayılmaz (kendisi uydurma içerebilir)
+  return lowTr([question, ...(web.facts || []).filter(f => !/^Web araştırma özeti/.test(f)), ...web.sources.filter(s => !s.fromBrowse).map(s => `${s.title} ${s.snippet || ""}`)].join("\n"));
 }
 function unsupportedClaims(answer, ctx) {
   const bad = new Set();
@@ -719,13 +720,13 @@ function unsupportedClaims(answer, ctx) {
   }
   // Eşleşmeler: "Fenerbahçe – Alanyaspor", "Liverpool - Real Madrid"
   const word = "[A-ZÇĞİÖŞÜ][\\p{L}.'’]+(?:\\s[A-ZÇĞİÖŞÜ][\\p{L}.'’]+){0,2}";
-  for (const m of answer.matchAll(new RegExp(`(${word})\\s+[-–]\\s+(${word})`, "gu"))) {
+  for (const m of answer.matchAll(new RegExp(`(${word})\\s+(?:[-–—]|vs\\.?|v\\.?|x)\\s+(${word})`, "gu"))) {
     const key = x => lowTr(x.split(/\s/)[0]).replace(/['’].*$/, "").slice(0, 5);
     const a = key(m[1]), b = key(m[2]);
     if (a.length < 3 || b.length < 3) continue;
     // İkisi de kaynakta, birbirine yakın (aynı başlık/özet içinde) geçmeli
     const ok = ctx.split(/\n|(?<=[.!?])\s/).some(line => line.includes(a) && line.includes(b));
-    if (!ok) bad.add(`${m[1]} – ${m[2]}`);
+    if (!ok) bad.add(m[0].trim());
   }
   return [...bad];
 }
@@ -940,7 +941,7 @@ async function webContext(q, env, prevSources = [], lastUser = "") {
   const n = [...exactHits, ...(n0 || []).filter(x => !exactHits.some(y => y.url === x.url))];
   const facts = [], sources = [];
   if (sp) { facts.push(sp.fact); sources.push(sp.source); }
-  if (pb) { facts.push(pb.fact); for (const s of pb.sources.slice(0, 3)) sources.push(s); }
+  if (pb) { facts.push(pb.fact); for (const s of pb.sources.slice(0, 3)) sources.push({ ...s, fromBrowse: true }); }
   if (party) { facts.push(party.fact); sources.push(party.source); }
   if (mk) { facts.push(mk.fact); sources.push(mk.source); }
   for (const x of [f, h]) if (x) { facts.push(x.fact); sources.push(x.source); }
@@ -964,7 +965,7 @@ async function webContext(q, env, prevSources = [], lastUser = "") {
   // Sayfalardan yeterli içerik çıkmadıysa Groq'un kendi web aramasıyla destekle
   if (!facts.length && readCount < 2) {
     const b = await groqBrowse(q, env);
-    if (b) { facts.push(b.fact); for (const s of b.sources) if (sources.length < 10 && !sources.some(x => x.url === s.url)) sources.push(s); }
+    if (b) { facts.push(b.fact); for (const s of b.sources) if (sources.length < 10 && !sources.some(x => x.url === s.url)) sources.push({ ...s, fromBrowse: true }); }
   }
   if (!facts.length && !sources.length) return null;
   return { facts, sources };
@@ -980,6 +981,8 @@ function webPrompt(web) {
     "CEVAP ÜSLUBU: Sonuçlardaki güncel bilgiyi DOĞRUDAN ve NET ver (rakamları, saatleri, isimleri yaz). Cevabı SEN ver: kullanıcıyı ASLA 'şu siteye bakın', 'resmi siteyi ziyaret edin', 'kontrol edebilirsiniz' diye başka yere yönlendirme; kaynak numaraları zaten gösteriliyor. Kaynakların altındaki 'sayfadan' metinleri sayfaların içinden okunmuş gerçek içeriktir; cevabı önce oralarda ara. Bilgi sonuçlarda YOKSA uydurma; sadece 'bunu bulamadım' de ve bulabildiğin en yakın bilgiyi ver.",
     "'Son', 'en son', 'son maçlar', 'son haberler' denince sonuçlardaki EN YENİ tarihli olanları ver; aylar önceki bir şeyi 'son' diye sunma. Bir maçın hangi turnuvada (lig, kupa, hazırlık maçı) oynandığı sonuçlarda açıkça yazmıyorsa turnuva adı uydurma.",
     "İSİM KURALI (çok önemli): Kullanıcı belirli bir parti, kurum, şirket, kişi ya da ürün adı sorduysa YALNIZCA o isimle ilgili bilgi ver. Sonuçlarda adı BENZEYEN başka bir parti/kurum/kişi varsa onu sorulan şeymiş gibi ANLATMA (ör. 'Anadolu ve Cumhuriyet Partisi' sorulduysa 'Anadolu Birliği Partisi'ni ya da 'Cumhuriyetçi Türk Partisi'ni anlatma). Sorulan ad sonuçlarda ufak yazım farkıyla (ör. 've' olmadan, ek ya da harf farkıyla) geçiyorsa bu AYNI kurumdur: 'bulamadım' DEME, doğrudan bilgiyi ver ve gerekirse 'resmi kayıtta adı … olarak geçiyor' diye belirt. Sorulan ad sonuçlarda hiç geçmiyorsa 'Bu isimle ilgili bilgi bulamadım' de; uygunsa 'Şunu mu demek istediniz: …?' diye sor. Az bilinen bir kurum hakkında sonuçlarda tek bir haber bile varsa o bilgiyi ver; 'bilinmiyor' diye geçiştirme. RESMİ SİYASİ PARTİ KAYDI varsa cevaba onunla başla (ad, kısaltma, kuruluş tarihi, genel başkan, adres, üye sayısı) ve haberlerde o partiyle ilgili ne varsa ekle; aynı kısaltmayı kullanan yabancı kurumları (ör. başka ülkelerdeki ACP'ler) ancak sonda tek cümleyle an. Kendi iç notlarını, kural adlarını ya da köşeli parantezli açıklamaları ASLA cevaba yazma.",
+    "SAYFA METİNLERİ: 'sayfadan' ile başlayan metinler web sayfalarının ham kopyasıdır; menü yazıları ve buton metinleri karışabilir (ör. 'ÖZGEÇMİŞ Zeki İbrahim PİRBUDAK' = Zeki İbrahim Pirbudak'ın özgeçmişi; hemen önündeki unvan satırı onun görevidir). İsimleri, unvanları ve sayıları bu ham metinden dikkatlice çıkar ve kullanıcıya ver; metinde varsa 'bulamadım' deme. Bir listedeki kişi sayısını sorulursa metinde gördüğün isimleri say ve 'sayfada şu kişiler yer alıyor' diye ver.",
+    "'Web araştırma özeti' başka bir yapay zekânın yazdığı özettir, hata içerebilir: MAÇ VERİLERİ (ESPN), resmi kayıtlar ve sayfa metinleriyle çelişirse onlara güven, özeti kullanma. MAÇ VERİLERİ'nde olmayan bir futbol maçını yalnızca özete dayanarak yazma.",
     "ÖNCEKİ CEVAPLAR: Bu sohbette daha önce verdiğin bir bilgi bu sonuçlarla çelişiyorsa önceki cevabına güvenme; sonuçlara göre düzelt ve 'önceki cevabımda hata vardı, doğrusu şu' diye açıkça belirt. Devam sorularında (ör. 'peki başkanı kim?') kullanıcının önceki mesajda neyi sorduğunu dikkate al.",
     "MAÇ VE ETKİNLİKLER: Sonuçlarda bir maçın skoru ancak o maç bugün ya da daha önce oynanmışsa ve skor açıkça yazıyorsa verilir. Tarihi bugünden sonra olan maç/etkinlik HENÜZ OLMADI: skor ya da sonuç yazma, 'X tarihinde oynanacak' de. Bugün oynanan bir maçın skoru sonuçlarda yoksa 'skor henüz sonuçlarda yok' de; tahminle skor yazma. Maç listesi verirken her maçın tarihini, saatini ve 'oynandı / oynanacak' durumunu belirt.",
     "Sonuçlarda sorulan bilginin yalnızca bir kısmı varsa bulduğun kısmı ver, eksik kalanı tek cümleyle belirt. Sonuçlarda hiç olmayan rakam, saat, uçuş numarası, skor gibi verileri asla uydurma; örnek ya da temsili veri üretme.",
