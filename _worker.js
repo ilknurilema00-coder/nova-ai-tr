@@ -243,7 +243,8 @@ async function chat(request, env, url) {
   if (body.web === "auto") body.web = await needsWeb(lastUser, env) || (followUp && await needsWeb(ctxQ, env));
   if (body.web === true) {
     const q = ctxQ;
-    try { web = await webContext(q.slice(0, 300), env); } catch { web = null; }
+    const prevSources = followUp && Array.isArray(body.prevSources) ? body.prevSources.filter(x => x && /^https:\/\//.test(x.url || "") && !/news\.google\.com/.test(x.url)).slice(0, 8).map(x => ({ title: String(x.title || "").slice(0, 140), url: String(x.url).slice(0, 500), site: String(x.site || "").slice(0, 60), date: "", snippet: "" })) : [];
+    try { web = await webContext(q.slice(0, 300), env, prevSources, lastUser); } catch { web = null; }
   }
   const sys = systemPrompt(rules, ataturk, TEACH_RE.test(String(messages[messages.length - 1].content || ""))) + (web ? "\n\n" + webPrompt(web) : "");
   const payload = { messages: [{ role: "system", content: sys }, ...messages], stream: true, temperature: web ? 0.2 : 0.4, max_tokens: 1400 };
@@ -594,6 +595,7 @@ function pageText(html) {
   const out = [];
   for (const block of text.split("¶¶")) {
     const b = block.trim(); if (b.length < 30) continue;
+    if (/(çerez|cookie|şifre sıfırlama|e-posta adresiniz ya da|kişisel verilerin korunması|tüm hakları saklıdır|abone ol|bültene)/i.test(b)) continue;
     // Menü/başlık yığınlarını at: noktalama yok ve çoğu kelime büyük harfle başlıyorsa
     const words = b.split(" "); const caps = words.filter(w => /^[A-ZÇĞİÖŞÜ]/.test(w)).length;
     if (!/[.!?:;,]/.test(b) && words.length > 6 && caps / words.length > 0.6) continue;
@@ -621,10 +623,19 @@ function onTopic(s, q) {
 }
 async function readPages(list, q, n = 4) {
   const picks = list.filter(s => !SKIP_HOSTS.test(s.url) && !/\.pdf($|\?)/i.test(s.url)).slice(0, n);
+  const kw = keyWords(q).map(w => w.slice(0, Math.max(4, w.length - 2)));
   await Promise.all(picks.map(async s => {
     try {
-      const html = await getText(s.url, 5000, { "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36", accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8", "accept-language": "tr-TR,tr;q=0.9,en;q=0.8" });
-      const txt = relevantChunks(pageText(html.slice(0, 600000)), q);
+      const html = await getText(s.url, 7000, { "user-agent": BROWSER_UA, accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8", "accept-language": "tr-TR,tr;q=0.9,en;q=0.8" });
+      const lines = pageText(html.slice(0, 600000));
+      // Sayfanın başlığı/adresi soruyla doğrudan eşleşiyorsa (ör. "Genel İdare Kurulu") içeriğin tamamını al:
+      // isim listeleri gibi bilgiler soru kelimelerini içermediği için seçici okuma onları kaçırır.
+      const titleHits = kw.filter(w => lowTr(s.title + " " + decodeURIComponent(s.url).replace(/[-_/]/g, " ")).includes(w)).length;
+      let txt;
+      if (titleHits >= 2) {
+        const seen = new Set(); txt = "";
+        for (const l of lines) { const k = l.slice(0, 80); if (seen.has(k)) continue; seen.add(k); const piece = l.length > 180 ? l.slice(0, 180) + "…" : l; if (txt.length + piece.length > 2000) break; txt += (txt ? " | " : "") + piece; }
+      } else txt = relevantChunks(lines, q);
       if (txt.length > 80) { s.snippet = txt; s.read = true; }
     } catch {}
   }));
@@ -907,7 +918,7 @@ function expandQuery(q) {
   return out;
 }
 
-async function webContext(q, env) {
+async function webContext(q, env, prevSources = [], lastUser = "") {
   q = expandQuery(q);
   const wantFx = FX_RE.test(q), wantWeather = WEATHER_RE.test(q), wantMarket = MARKET_RE.test(q) || /\b[A-ZÇĞİÖŞÜ]{5}\b/.test(q) && /(fiyat|kaç|ne kadar|hisse|yüksel|düş)/i.test(q);
   const wantSport = SPORT_RE.test(q);
@@ -920,13 +931,16 @@ async function webContext(q, env) {
   jobs.push(wantMarket || wantFx ? markets(q).catch(() => null) : Promise.resolve(null));
   jobs.push(structured ? Promise.resolve(null) : partyRegistry(q, env).catch(() => null));
   jobs.push(wantSport || TR_TEAMS.some(t => t[2].test(q)) ? sportsData(q).catch(() => null) : Promise.resolve(null));
-  const [n0, w, ws, e1, e2, f, h, mk, party, sp] = (await Promise.allSettled(jobs)).map(r => r.status === "fulfilled" ? r.value : null);
+  const wantProgram = wantSport && /(bugün|bugun|yarın|yarin|bu akşam|bu aksam|hangi maç|maç var|maç programı|kanal|basketbol|voleybol|hentbol)/i.test(q);
+  jobs.push(wantProgram ? groqBrowse(q + " — futbol, basketbol (Basketbol Süper Ligi, EuroLeague, EuroCup), voleybol maçlarını saatleri ve Türkiye'deki yayın kanallarıyla listele", env).catch(() => null) : Promise.resolve(null));
+  const [n0, w, ws, e1, e2, f, h, mk, party, sp, pb] = (await Promise.allSettled(jobs)).map(r => r.status === "fulfilled" ? r.value : null);
   // Birebir isim sonuçları en başa
   const exactHits = [...(e1 || []), ...(e2 || [])].filter((x, i, a) => a.findIndex(y => y.url === x.url) === i);
   for (const x of exactHits) x.exact = true;
   const n = [...exactHits, ...(n0 || []).filter(x => !exactHits.some(y => y.url === x.url))];
   const facts = [], sources = [];
   if (sp) { facts.push(sp.fact); sources.push(sp.source); }
+  if (pb) { facts.push(pb.fact); for (const s of pb.sources.slice(0, 3)) sources.push(s); }
   if (party) { facts.push(party.fact); sources.push(party.source); }
   if (mk) { facts.push(mk.fact); sources.push(mk.source); }
   for (const x of [f, h]) if (x) { facts.push(x.fact); sources.push(x.source); }
@@ -934,6 +948,16 @@ async function webContext(q, env) {
   const newsFirst = NEWS_HINT_RE.test(q) || wantSport;
   const ordered = exactHits.length ? [...exactHits, ...(ws || []).filter(onTopicStrict(ent)), ...(n0 || []).filter(onTopicStrict(ent))] : newsFirst ? [...(n || []).slice(0, 4), ...(ws || []), ...(n || []).slice(4), ...(w || [])] : [...(ws || []), ...(n || []), ...(w || [])];
   for (const s of ordered) if (sources.length < 7 && !sources.some(x => x.url === s.url)) sources.push(s);
+  // Devam sorusu: önceki cevabın kaynak sayfalarını yeni soruya göre oku (ör. partinin "Genel İdare Kurulu" sayfası)
+  if (prevSources.length) {
+    const lq = lastUser || q;
+    const kw = keyWords(lq).map(w => w.slice(0, Math.max(4, w.length - 2)));
+    const ranked = prevSources.map(s => ({ s, sc: kw.filter(w => lowTr(s.title + " " + s.url).includes(w)).length })).sort((a, b) => b.sc - a.sc).map(x => x.s);
+    await readPages(ranked, q + " " + lq, 4);
+    const got = ranked.filter(s => s.read);
+    for (const s of got.reverse()) { const i = sources.findIndex(x => x.url === s.url); if (i >= 0) sources.splice(i, 1); sources.unshift(s); }
+    sources.splice(9);
+  }
   // Hazır veriyle cevaplanmayan sorularda en iyi sayfaları açıp içini oku
   if (!structured || !facts.length) await readPages(sources.filter(s => !s.read && s.site !== "Yahoo Finance"), q, 3);
   const readCount = sources.filter(s => s.read && (s.snippet || "").length > 300).length;

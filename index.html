@@ -891,7 +891,9 @@ async function send(text){ lastUserText=String(text||"");
   let answer="";
   try{
     const res=await fetch("/api/chat",{method:"POST", signal:me.ctl.signal, headers:{"content-type":"application/json"},
-      body:JSON.stringify({messages:me.chat.messages.slice(-20).map(m=>({role:m.role,content:m.content})), rules, ataturk:isAta, web:useWeb})});
+      body:JSON.stringify({messages:me.chat.messages.slice(-20).map(m=>({role:m.role,content:m.content})), rules, ataturk:isAta, web:useWeb,
+        // devam soruları için bir önceki cevabın kaynak sayfaları
+        prevSources:((me.chat.messages.filter(m=>m.role==="assistant").pop()||{}).sources||[]).filter(x=>/^https:\/\//.test(x.url||"")).slice(0,8).map(x=>({title:String(x.title||"").slice(0,140),url:x.url,site:String(x.site||"").slice(0,60)}))})});
     if(res.headers.get("x-nova-kalan")){ remaining=+res.headers.get("x-nova-kalan"); showRemaining(); }
     if(!res.ok){
       let err={}; try{ err=await res.json(); }catch(_){}
