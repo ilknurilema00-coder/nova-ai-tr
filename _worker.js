@@ -989,7 +989,7 @@ async function geminiGrounded(system, messages, env, search = true) {
       const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
         method: "POST", signal: ctl.signal,
         headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
-        body: JSON.stringify(model.startsWith("gemma") ? { contents: contents.map((c, i) => i === 0 ? { role: "user", parts: [{ text: "TALİMATLAR:\n" + system + "\n\n---\n" + c.parts[0].text }] } : c), generationConfig: { temperature: 0.4, maxOutputTokens: 6000 } } : { systemInstruction: { parts: [{ text: system }] }, contents, ...(search ? { tools: [{ google_search: {} }] } : {}), generationConfig: { temperature: search ? 0.2 : 0.4, maxOutputTokens: 6000 } }),
+        body: JSON.stringify(model.startsWith("gemma") ? { contents: contents.map((c, i) => i === 0 ? { role: "user", parts: [{ text: "TALİMATLAR:\n" + system + "\n\n---\n" + c.parts[0].text }] } : c), generationConfig: { temperature: 0.4, maxOutputTokens: 6000 } } : { systemInstruction: { parts: [{ text: system }] }, contents, ...(search ? { tools: [{ google_search: {} }] } : {}), generationConfig: { temperature: search ? 0.2 : 0.4, maxOutputTokens: 6000, ...(model.startsWith("gemini-3") ? { thinkingConfig: { thinkingLevel: "low" } } : {}) } }),
       });
       if (!res.ok) { if (search && res.status === 429) { geminiSearchOffUntil = Date.now() + 30 * 60e3; return null; } continue; }
       const j = await res.json();
