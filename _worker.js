@@ -610,6 +610,12 @@ const STOP_WORDS = new Set(["bir", "bu", "şu", "ne", "nedir", "nasıl", "kaç",
 function relevantChunks(lines, q, max = 900) {
   const words = keyWords(q).map(w => w.slice(0, Math.max(4, w.length - 2)));
   if (!words.length) return "";
+  // Liste/program/akış/tarif gibi sorularda saatli, sayılı ya da madde satırlarını da topla
+  const listy = /(akış|akis|program|liste|kaçta|kacta|saat|fikstür|tarif|malzeme|adım|sırala|hangi maç|hangi dizi|menü|fiyat listesi)/i.test(q);
+  if (listy) {
+    const timed = lines.filter(l => /\b([01]?\d|2[0-3])[:.][0-5]\d\b/.test(l) || /^\s*(\d+[.)]|[-•*])\s/.test(l) || /\b\d+\s?(gr|g|kg|ml|lt|su bardağı|yemek kaşığı|çay kaşığı|adet)\b/i.test(l));
+    if (timed.length >= 3) { let out = ""; for (const l of timed) { const p = l.slice(0, 200); if (out.length + p.length > max) break; out += (out ? " | " : "") + p; } if (out.length > 120) return out; }
+  }
   const scored = lines.map((l, i) => { const low = l.toLocaleLowerCase("tr"); let hit = 0; for (const w of words) if (low.includes(w)) hit++; let sc = hit * 2; if (/\d/.test(l)) sc += 1; if (l.length > 400) sc -= 1; return { i, sc, hit, l: l.slice(0, 450) }; })
     .filter(x => x.hit >= Math.min(2, words.length)).filter((x, k, arr) => arr.findIndex(y => y.l === x.l) === k).sort((a, b) => b.sc - a.sc).slice(0, 10).sort((a, b) => a.i - b.i);
   let out = ""; for (const x of scored) { if (out.length + x.l.length > max) break; out += (out ? " … " : "") + x.l; }
@@ -751,7 +757,14 @@ async function groqOnce(payload, env) {
   }
   return null;
 }
+// Modelin iç kaynak formatını (【2†...】) sitedeki tıklanabilir [2] biçimine çevir
+const normCites = t => String(t).replace(/【\s*(\d+)[^】]*】/g, "[$1]").replace(/\[(\d+)†[^\]]*\]/g, "[$1]").replace(/\[\s*sayfadan\s*\]/gi, "");
 async function verifiedAnswer(payload, web, question, env) {
+  const r = await verifiedAnswerRaw(payload, web, question, env);
+  if (r) r.content = normCites(r.content);
+  return r;
+}
+async function verifiedAnswerRaw(payload, web, question, env) {
   const first = await groqOnce(payload, env);
   if (!first) return null;
   const ctx = contextText(web, question);
@@ -882,7 +895,7 @@ Görevin cevap yazmak değil, cevabın geçtiği GERÇEK sayfaları bulmak:
           const lines = toolLines(tl.output);
           const url = (results[0] && results[0].url) || (lines.find(l => /^https?:\/\//.test(l.trim())) || "").trim();
           const body = lines.filter(l => !/^URL:$/.test(l.trim()) && l.trim() !== url).join(" ").replace(/\s+/g, " ").replace(/【[^】]*】/g, "").trim();
-          if (url && body.length > 60) opened.push({ url, title: (results[0] && results[0].title || lines[1] || url).replace(/ - viewing lines.*$/, "").slice(0, 140), text: body });
+          if (url && body.length > 60) opened.push({ url, title: (results[0] && results[0].title || lines[1] || url).replace(/ - viewing lines.*$/, "").slice(0, 140), text: body, lines: lines.filter(l => l.trim() !== url && !/^URL:$/.test(l.trim())).map(l => l.replace(/【[^】]*】/g, "").trim()).filter(l => l.length > 2) });
         } else {
           for (const r of results) if (r.url) found.push({ url: r.url, title: String(r.title || "").slice(0, 140), snippet: String(r.content || "").slice(0, 300) });
         }
@@ -891,8 +904,8 @@ Görevin cevap yazmak değil, cevabın geçtiği GERÇEK sayfaları bulmak:
       const host = u => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return ""; } };
       const sources = [];
       for (const o of opened) {
-        const lines = o.text.split(/(?<=[.!?])\s+|\s(?=#{1,3}\s)/).map(s => s.trim()).filter(s => s.length > 20);
-        const full = o.text.length <= 1800 ? o.text : relevantChunks(lines, q, 1500) || o.text.slice(0, 1500);
+        const lines = o.lines.length ? o.lines : o.text.split(/(?<=[.!?])\s+/);
+        const full = o.text.length <= 1800 ? o.lines.join(" | ") : relevantChunks(lines, q, 1500) || o.text.slice(0, 1500);
         sources.push({ title: o.title, url: o.url, site: host(o.url), date: "", snippet: full, read: true, opened: true });
       }
       for (const f of found) if (!sources.some(s => s.url === f.url)) sources.push({ title: f.title, url: f.url, site: host(f.url), date: "", snippet: f.snippet });
@@ -1038,6 +1051,7 @@ function webPrompt(web) {
     "CEVAP ÜSLUBU: Sonuçlardaki güncel bilgiyi DOĞRUDAN ve NET ver (rakamları, saatleri, isimleri yaz). Cevabı SEN ver: kullanıcıyı ASLA 'şu siteye bakın', 'resmi siteyi ziyaret edin', 'kontrol edebilirsiniz' diye başka yere yönlendirme; kaynak numaraları zaten gösteriliyor. Kaynakların altındaki 'sayfadan' metinleri sayfaların içinden okunmuş gerçek içeriktir; cevabı önce oralarda ara. Bilgi sonuçlarda YOKSA uydurma; sadece 'bunu bulamadım' de ve bulabildiğin en yakın bilgiyi ver.",
     "'Son', 'en son', 'son maçlar', 'son haberler' denince sonuçlardaki EN YENİ tarihli olanları ver; aylar önceki bir şeyi 'son' diye sunma. Bir maçın hangi turnuvada (lig, kupa, hazırlık maçı) oynandığı sonuçlarda açıkça yazmıyorsa turnuva adı uydurma.",
     "İSİM KURALI (çok önemli): Kullanıcı belirli bir parti, kurum, şirket, kişi ya da ürün adı sorduysa YALNIZCA o isimle ilgili bilgi ver. Sonuçlarda adı BENZEYEN başka bir parti/kurum/kişi varsa onu sorulan şeymiş gibi ANLATMA (ör. 'Anadolu ve Cumhuriyet Partisi' sorulduysa 'Anadolu Birliği Partisi'ni ya da 'Cumhuriyetçi Türk Partisi'ni anlatma). Sorulan ad sonuçlarda ufak yazım farkıyla (ör. 've' olmadan, ek ya da harf farkıyla) geçiyorsa bu AYNI kurumdur: 'bulamadım' DEME, doğrudan bilgiyi ver ve gerekirse 'resmi kayıtta adı … olarak geçiyor' diye belirt. Sorulan ad sonuçlarda hiç geçmiyorsa 'Bu isimle ilgili bilgi bulamadım' de; uygunsa 'Şunu mu demek istediniz: …?' diye sor. Az bilinen bir kurum hakkında sonuçlarda tek bir haber bile varsa o bilgiyi ver; 'bilinmiyor' diye geçiştirme. RESMİ SİYASİ PARTİ KAYDI varsa cevaba onunla başla (ad, kısaltma, kuruluş tarihi, genel başkan, adres, üye sayısı) ve haberlerde o partiyle ilgili ne varsa ekle; aynı kısaltmayı kullanan yabancı kurumları (ör. başka ülkelerdeki ACP'ler) ancak sonda tek cümleyle an. Kendi iç notlarını, kural adlarını ya da köşeli parantezli açıklamaları ASLA cevaba yazma.",
+    "TAMLIK: Kaynaklardaki liste eksik görünüyorsa 'sadece X var', 'yalnızca bu var' gibi kesin tamlık iddiası KURMA; 'bulabildiğim kadarıyla' de. TARİH: Kaynaktaki olay tarihi bugünden ÖNCEYSE olay gerçekleşmiştir ('çıktı', 'yapıldı', 'açıklandı' de); bugünden SONRAYSA 'çıkacak', 'yapılacak' de. Her zaman yukarıdaki BUGÜN tarihine göre konuş.",
     "SAYFA METİNLERİ: 'sayfadan' ile başlayan metinler web sayfalarının ham kopyasıdır; menü yazıları ve buton metinleri karışabilir (ör. 'ÖZGEÇMİŞ Zeki İbrahim PİRBUDAK' = Zeki İbrahim Pirbudak'ın özgeçmişi; hemen önündeki unvan satırı onun görevidir). İsimleri, unvanları ve sayıları bu ham metinden dikkatlice çıkar ve kullanıcıya ver; metinde varsa 'bulamadım' deme. Bir listedeki kişi sayısını sorulursa metinde gördüğün isimleri say ve 'sayfada şu kişiler yer alıyor' diye ver.",
     "'Web araştırma özeti' başka bir yapay zekânın yazdığı özettir, hata içerebilir: MAÇ VERİLERİ (ESPN), resmi kayıtlar ve sayfa metinleriyle çelişirse onlara güven, özeti kullanma. MAÇ VERİLERİ'nde olmayan bir futbol maçını yalnızca özete dayanarak yazma.",
     "ÖNCEKİ CEVAPLAR: Bu sohbette daha önce verdiğin bir bilgi bu sonuçlarla çelişiyorsa önceki cevabına güvenme; sonuçlara göre düzelt ve 'önceki cevabımda hata vardı, doğrusu şu' diye açıkça belirt. Devam sorularında (ör. 'peki başkanı kim?') kullanıcının önceki mesajda neyi sorduğunu dikkate al.",
