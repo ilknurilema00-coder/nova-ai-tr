@@ -1,5 +1,47 @@
 # NOVA AI Türkiye
 
+> 🇬🇧 **English summary below** · 🇹🇷 [Türkçe açıklama aşağıda](#türkçe)
+
+**A free, Turkish-speaking AI assistant with voice, live web data and built-in study and coding tools.**
+Live: **[nova-ai-tr.pages.dev](https://nova-ai-tr.pages.dev)**
+
+## Overview
+
+NOVA is a full-stack web app I designed and built on my own: a single-page frontend plus a serverless backend on Cloudflare. It is installable as a PWA and used by Turkish students preparing for exams such as KPSS, DGS and YKS.
+
+## Key features
+
+- 💬 **AI chat with automatic model fallback**: requests go through a server-side proxy to Groq; if a model is busy or out of quota, the next model in the list is tried automatically
+- 🔊 **Voice**: text-to-speech answers, speech-to-text input, an animated talking hologram
+- 🌐 **Live web data with sources**: Google News, Wikipedia, Central Bank (TCMB) exchange rates, Open-Meteo weather and web search
+- 💻 **In-browser code playground**: Python (Pyodide), JavaScript, HTML/CSS live preview and SQL (SQLite), with Turkish error hints and "ask NOVA about this error"
+- 📒 **Notebook**: keyboard and stylus input (pressure-sensitive, palm rejection), highlighter, undo, paper styles, PNG export, AI summaries
+- 📚 **Study planner**: day-by-day tasks, progress tracking, focus timer, print view
+- 👤 **Accounts and sync**: login with recovery codes; chats, notes and code files synced across devices
+- 🧠 **Persistent preferences**: the assistant remembers how the user wants to be addressed and answered
+
+## Architecture
+
+| Layer | Technology |
+|---|---|
+| Frontend | Vanilla HTML/CSS/JavaScript single-page app, PWA (service worker + manifest) |
+| Backend | Cloudflare Pages Functions ("advanced mode" `_worker.js`) |
+| AI | Groq API (multiple models with fallback and retry on rate limits) |
+| Database | Cloudflare D1 (accounts, chats, notebooks, code files, feedback) |
+| Cache / counters | Cloudflare KV (daily usage limits) |
+| Security | API key kept server-side as a secret, never shipped to the browser; per-user daily limits |
+| SEO | Dedicated landing pages, sitemap, IndexNow, Open Graph image |
+
+## What I learned
+
+Building NOVA taught me how to keep an AI product reliable on free-tier APIs (model fallback, retries, rate limits), how to protect secrets with a serverless proxy, and how to run Python and SQL entirely in the browser with WebAssembly.
+
+---
+
+<a id="türkçe"></a>
+
+## 🇹🇷 Türkçe
+
 Türkçe konuşan, sesli cevap veren ücretsiz yapay zekâ asistanı — **[nova-ai-tr.pages.dev](https://nova-ai-tr.pages.dev)**
 
 [Türkçe yapay zekâ sohbet](https://nova-ai-tr.pages.dev/turkce-yapay-zeka) · [Online Python derleyici](https://nova-ai-tr.pages.dev/online-python-derleyici) · [Online SQL](https://nova-ai-tr.pages.dev/online-sql) · [Online HTML/CSS editör](https://nova-ai-tr.pages.dev/online-html-css-editor) · [Online not defteri](https://nova-ai-tr.pages.dev/online-not-defteri) · [KPSS çalışma programı](https://nova-ai-tr.pages.dev/kpss-calisma-programi) · [YKS çalışma programı](https://nova-ai-tr.pages.dev/yks-calisma-programi) · [DGS çalışma programı](https://nova-ai-tr.pages.dev/dgs-calisma-programi) · [Borsa, altın, döviz](https://nova-ai-tr.pages.dev/borsa-altin-doviz)
