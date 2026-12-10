@@ -11,7 +11,7 @@ NOVA is a full-stack web app I designed and built on my own: a single-page front
 
 ## Key features
 
-- 💬 **AI chat with automatic model fallback**: requests go through a server-side proxy to Groq; if a model is busy or out of quota, the next model in the list is tried automatically
+- 💬 **AI chat with automatic model fallback**: requests go through a server-side proxy to Groq and Google Gemini; if a model is busy or out of quota, NOVA retries and falls back to the next model (including Gemma)
 - 🔊 **Voice**: text-to-speech answers, speech-to-text input, an animated talking hologram
 - 🌐 **Live web data with sources**: Google News, Wikipedia, Central Bank (TCMB) exchange rates, Open-Meteo weather and web search
 - 💻 **In-browser code playground**: Python (Pyodide), JavaScript, HTML/CSS live preview and SQL (SQLite), with Turkish error hints and "ask NOVA about this error"
@@ -26,10 +26,10 @@ NOVA is a full-stack web app I designed and built on my own: a single-page front
 |---|---|
 | Frontend | Vanilla HTML/CSS/JavaScript single-page app, PWA (service worker + manifest) |
 | Backend | Cloudflare Pages Functions ("advanced mode" `_worker.js`) |
-| AI | Groq API (multiple models with fallback and retry on rate limits) |
+| AI | Groq API + Google Gemini API (multiple models with fallback and retry on rate limits; Gemini writes web-grounded answers from collected sources) |
 | Database | Cloudflare D1 (accounts, chats, notebooks, code files, feedback) |
 | Cache / counters | Cloudflare KV (daily usage limits) |
-| Security | API key kept server-side as a secret, never shipped to the browser; per-user daily limits |
+| Security | API keys kept server-side as secrets, never shipped to the browser; per-user daily limits |
 | SEO | Dedicated landing pages, sitemap, IndexNow, Open Graph image |
 
 ## What I learned
