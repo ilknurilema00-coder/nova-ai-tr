@@ -76,5 +76,10 @@ Cloudflare → D1 → `nova-db` → Konsol:
 SELECT datetime(created/1000,'unixepoch','+3 hours') AS zaman, kind, message, contact, user_login FROM feedback ORDER BY created DESC;
 ```
 
+## Yönetim paneli (canlı kullanıcılar)
+**nova-ai-tr.pages.dev/yonetim** — şu an aktif kişi sayısı (hesaplı / misafir), açık sayfalar, bugünkü ziyaretçi ve mesaj sayısı, saat saat grafik, toplam ve yeni hesaplar. 15 saniyede bir yenilenir.
+- Kurulum: Cloudflare → nova-ai-tr → Ayarlar → Değişkenler → `ADMIN_LOGIN` = NOVA'daki giriş adın (e-posta ya da kullanıcı adı; birden fazlaysa virgülle). Sonra NOVA'ya o hesapla giriş yapıp /yonetim'i aç.
+- Sayaç `nabiz.js` ile çalışır: açık sekme ~50 sn'de bir sinyal yollar, son 2 dakikada sinyal gelen herkes "aktif" sayılır.
+
 ## Güncelleme
 Dosyayı bu depoda değiştir → Cloudflare 1–2 dakikada siteyi kendiliğinden yeniler.

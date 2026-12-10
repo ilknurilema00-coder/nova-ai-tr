@@ -32,6 +32,7 @@ a{color:#43d9ff}
     <li>Güncel bilgi gereken sorularda mesajın, internette arama yapıp kaynaklı cevap üretilmesi için Google Gemini API'ye (Google Arama ile) gönderilebilir. Google, ücretsiz hizmet kapsamında bu içerikleri ürünlerini geliştirmek için kullanabilir ve içerikler insan incelemeciler tarafından okunabilir; bu yüzden NOVA'ya kişisel ya da hassas bilgi (TC kimlik no, şifre, sağlık bilgisi vb.) yazmamanı öneririz.</li>
     <li>Yazdığın mesaj, cevap üretilmesi için yapay zekâ hizmet sağlayıcılarımıza (Groq, ABD; yedek olarak Cloudflare Workers AI) gönderilir. Güncel bilgi gereken sorularda mesajın ilgili kısmı arama için haber, hava durumu ve kur servislerine iletilebilir. Hesap açmadıysan sohbet içeriğini kendi sunucumuzda saklamayız.</li>
     <li>Günlük mesaj sınırını uygulamak için IP adresinden üretilen bir sayaç en fazla 48 saat tutulur.</li>
+    <li>Sitede kaç kişinin aktif olduğunu görebilmek için tarayıcında rastgele bir ziyaretçi numarası oluşturulur; açık sayfa adı ve son görülme zamanı bu numarayla birlikte en fazla 8 gün saklanır. Bu bilgi IP adresi ya da kimlik bilgisi içermez.</li>
   </ul>
 
   <h2>Kişisel veriler (KVKK)</h2>
@@ -48,5 +49,6 @@ a{color:#43d9ff}
   <h2>İletişim</h2>
   <p>Sorularını, önerilerini ve kişisel verilerinle ilgili taleplerini (KVKK kapsamında bilgi alma, düzeltme, silme) sitedeki <b>"💬 Geri bildirim gönder"</b> bölümünden, konu olarak <b>"Kişisel veri (KVKK) talebi"</b> seçerek iletebilirsin. Hesabını ve tüm verilerini istediğin an menüdeki <b>Hesabımı sil</b> ile kendin de silebilirsin.</p>
 </main>
+<script src="/nabiz.js" defer></script>
 </body>
 </html>

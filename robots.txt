@@ -1,5 +1,6 @@
 User-agent: *
 Allow: /
 Disallow: /api/
+Disallow: /yonetim
 
 Sitemap: https://nova-ai-tr.pages.dev/sitemap.xml

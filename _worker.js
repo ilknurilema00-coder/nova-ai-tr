@@ -63,6 +63,12 @@ export default {
     if (url.pathname === "/api/geri-bildirim") {
       try { return await feedback(request, env, url); } catch (err) { return json({ error: "sunucu" }, 500); }
     }
+    if (url.pathname === "/api/nabiz") {
+      try { return await heartbeat(request, env, url); } catch { return json({ ok: false }); } // sayaç hatası siteyi hiç bozmaz
+    }
+    if (url.pathname === "/api/yonetim") {
+      try { return await adminStats(request, env); } catch (err) { return json({ error: "sunucu", detay: String(err && err.message || err).slice(0, 200) }, 500); }
+    }
     if (url.pathname.startsWith("/api/")) return json({ error: "bulunamadi" }, 404);
     return secure(await env.ASSETS.fetch(request));
   },
@@ -1511,4 +1517,77 @@ async function feedback(request, env, url) {
   await env.NOVA_DB.prepare("INSERT INTO feedback (created, kind, message, contact, user_login, page) VALUES (?, ?, ?, ?, ?, ?)")
     .bind(Date.now(), ["oneri", "hata", "kvkk", "diger"].includes(b.tur) ? b.tur : "diger", msg, clean(b.iletisim, 200), user ? user.login : null, clean(b.sayfa, 100)).run();
   return json({ ok: true });
+}
+
+// ---------------------------------------------------------------------------
+// CANLI KULLANICI SAYACI: açık olan her NOVA sekmesi ~50 saniyede bir "buradayım" der (nabiz.js).
+// Son 2 dakikada sinyal gönderen herkes "şu an aktif" sayılır. IP saklanmaz; yalnızca
+// tarayıcıda üretilen rastgele bir ziyaretçi numarası, açık sayfa ve zaman tutulur (8 gün).
+// ---------------------------------------------------------------------------
+const ONLINE_MS = 2 * 60e3;
+let presenceReady = false;
+async function presenceTable(db) {
+  if (presenceReady) return;
+  await db.batch([
+    db.prepare("CREATE TABLE IF NOT EXISTS presence (vid TEXT PRIMARY KEY, user_id TEXT, page TEXT, first INTEGER, last INTEGER)"),
+    db.prepare("CREATE INDEX IF NOT EXISTS presence_last ON presence (last)"),
+  ]);
+  presenceReady = true;
+}
+
+async function heartbeat(request, env, url) {
+  if (request.method !== "POST") return json({ error: "method" }, 405);
+  if (!sameOrigin(request, url)) return json({ error: "izin" }, 403);
+  if (!env.NOVA_DB) return json({ ok: false });
+  let b = {}; try { b = await request.json(); } catch {}
+  const vid = String(b.v || "");
+  if (!/^[A-Za-z0-9_-]{16,40}$/.test(vid)) return json({ error: "gecersiz" }, 400);
+  const page = clean(b.p, 80).replace(/[^\w\-\/.]/g, "") || "/";
+  const user = await currentUser(request, env).catch(() => null);
+  const db = env.NOVA_DB;
+  await presenceTable(db);
+  const now = Date.now();
+  await db.prepare("INSERT INTO presence (vid, user_id, page, first, last) VALUES (?, ?, ?, ?, ?) ON CONFLICT(vid) DO UPDATE SET user_id = excluded.user_id, page = excluded.page, last = excluded.last")
+    .bind(vid, user ? user.id : null, page, now, now).run();
+  if (Math.random() < 0.01) await db.prepare("DELETE FROM presence WHERE last < ?").bind(now - 8 * 864e5).run();
+  return json({ ok: true });
+}
+
+// YÖNETİM PANELİ (/yonetim): yalnızca Cloudflare'daki ADMIN_LOGIN değişkenine yazılan hesap(lar) görebilir.
+async function adminStats(request, env) {
+  if (request.method !== "GET") return json({ error: "method" }, 405);
+  if (!env.NOVA_DB) return json({ error: "db_yok" }, 503);
+  const admins = String(env.ADMIN_LOGIN || "").split(",").map(s => (normLogin(s) || {}).login).filter(Boolean);
+  if (!admins.length) return json({ error: "admin_ayarsiz" }, 403);
+  const user = await currentUser(request, env).catch(() => null);
+  if (!user) return json({ error: "giris_yok" }, 401);
+  if (!admins.includes(user.login)) return json({ error: "yetki_yok" }, 403);
+
+  const db = env.NOVA_DB;
+  await ensureSchema(db); await presenceTable(db); await countersTable(db);
+  const now = Date.now(), on = now - ONLINE_MS, d1 = now - 864e5, d7 = now - 7 * 864e5;
+  const dayStart = Date.parse(today() + "T00:00:00+03:00");
+  const q = (sql, ...a) => db.prepare(sql).bind(...a);
+  const res = await db.batch([
+    q("SELECT COUNT(*) AS toplam, COUNT(user_id) AS uye FROM presence WHERE last > ?", on),
+    q("SELECT page, COUNT(*) AS n FROM presence WHERE last > ? GROUP BY page ORDER BY n DESC LIMIT 12", on),
+    q("SELECT COALESCE(SUM(last > ?),0) AS bugun, COALESCE(SUM(last > ?),0) AS son24, COUNT(*) AS hafta, COALESCE(SUM(first > ?),0) AS yeni_bugun FROM presence WHERE last > ?", dayStart, d1, dayStart, d7),
+    q("SELECT COUNT(*) AS toplam, COALESCE(SUM(created > ?),0) AS bugun, COALESCE(SUM(created > ?),0) AS hafta FROM users", dayStart, d7),
+    q("SELECT COALESCE(SUM(n),0) AS mesaj, COUNT(*) AS kisi FROM counters WHERE key LIKE ? AND expires > ?", `rl:${today()}:%`, now),
+    q("SELECT COUNT(*) AS toplam FROM chats"),
+    q("SELECT display, login, created FROM users ORDER BY created DESC LIMIT 10"),
+    q("SELECT u.display, u.login, p.page, p.last FROM presence p JOIN users u ON u.id = p.user_id WHERE p.last > ? ORDER BY p.last DESC LIMIT 30", on),
+    q("SELECT strftime('%H', last / 1000, 'unixepoch', '+3 hours') AS saat, COUNT(*) AS n FROM presence WHERE last > ? GROUP BY saat", dayStart),
+  ]);
+  const one = i => (res[i].results || [])[0] || {};
+  const all = i => res[i].results || [];
+  const o = one(0), v = one(2), u = one(3), m = one(4);
+  return json({
+    zaman: now,
+    aktif: { toplam: o.toplam || 0, uye: o.uye || 0, misafir: (o.toplam || 0) - (o.uye || 0), sayfalar: all(1), uyeler: all(7) },
+    ziyaretci: { bugun: v.bugun || 0, son24: v.son24 || 0, hafta: v.hafta || 0, yeniBugun: v.yeni_bugun || 0, saatlik: all(8) },
+    hesap: { toplam: u.toplam || 0, bugun: u.bugun || 0, hafta: u.hafta || 0, son: all(6) },
+    mesaj: { bugun: m.mesaj || 0, kisi: m.kisi || 0 },
+    sohbet: { toplam: one(5).toplam || 0 },
+  });
 }
