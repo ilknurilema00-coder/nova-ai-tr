@@ -1532,6 +1532,8 @@ async function presenceTable(db) {
     db.prepare("CREATE TABLE IF NOT EXISTS presence (vid TEXT PRIMARY KEY, user_id TEXT, page TEXT, first INTEGER, last INTEGER)"),
     db.prepare("CREATE INDEX IF NOT EXISTS presence_last ON presence (last)"),
   ]);
+  // admin = 1: bu tarayıcıda yönetici hesabı bir kez bile açıldıysa, o tarayıcı istatistiklere hiç girmez
+  try { await db.prepare("ALTER TABLE presence ADD COLUMN admin INTEGER NOT NULL DEFAULT 0").run(); } catch {} // sütun zaten varsa sorun değil
   presenceReady = true;
 }
 
@@ -1544,20 +1546,25 @@ async function heartbeat(request, env, url) {
   if (!/^[A-Za-z0-9_-]{16,40}$/.test(vid)) return json({ error: "gecersiz" }, 400);
   const page = clean(b.p, 80).replace(/[^\w\-\/.]/g, "") || "/";
   const user = await currentUser(request, env).catch(() => null);
+  const isAdmin = !!(user && adminLogins(env).includes(user.login));
   const db = env.NOVA_DB;
   await presenceTable(db);
   const now = Date.now();
-  await db.prepare("INSERT INTO presence (vid, user_id, page, first, last) VALUES (?, ?, ?, ?, ?) ON CONFLICT(vid) DO UPDATE SET user_id = excluded.user_id, page = excluded.page, last = excluded.last")
-    .bind(vid, user ? user.id : null, page, now, now).run();
+  await db.prepare("INSERT INTO presence (vid, user_id, page, first, last, admin) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(vid) DO UPDATE SET user_id = excluded.user_id, page = excluded.page, last = excluded.last, admin = MAX(presence.admin, excluded.admin)")
+    .bind(vid, user ? user.id : null, page, now, now, isAdmin ? 1 : 0).run();
   if (Math.random() < 0.01) await db.prepare("DELETE FROM presence WHERE last < ?").bind(now - 8 * 864e5).run();
   return json({ ok: true });
+}
+
+function adminLogins(env) {
+  return String(env.ADMIN_LOGIN || "").split(",").map(s => (normLogin(s) || {}).login).filter(Boolean);
 }
 
 // YÖNETİM PANELİ (/yonetim): yalnızca Cloudflare'daki ADMIN_LOGIN değişkenine yazılan hesap(lar) görebilir.
 async function adminStats(request, env) {
   if (request.method !== "GET") return json({ error: "method" }, 405);
   if (!env.NOVA_DB) return json({ error: "db_yok" }, 503);
-  const admins = String(env.ADMIN_LOGIN || "").split(",").map(s => (normLogin(s) || {}).login).filter(Boolean);
+  const admins = adminLogins(env);
   if (!admins.length) return json({ error: "admin_ayarsiz" }, 403);
   const user = await currentUser(request, env).catch(() => null);
   if (!user) return json({ error: "giris_yok" }, 401);
@@ -1568,16 +1575,22 @@ async function adminStats(request, env) {
   const now = Date.now(), on = now - ONLINE_MS, d1 = now - 864e5, d7 = now - 7 * 864e5;
   const dayStart = Date.parse(today() + "T00:00:00+03:00");
   const q = (sql, ...a) => db.prepare(sql).bind(...a);
+  // Yöneticinin kendi ziyaretleri, hesabı, mesajları ve sohbetleri sayılara KATILMAZ.
+  const ph = admins.map(() => "?").join(",");
+  const ADM = `SELECT id FROM users WHERE login IN (${ph})`;
+  const P = `admin = 0 AND COALESCE(user_id, '') NOT IN (${ADM})`; // presence filtresi
+  const day = today();
+  const myIp = request.headers.get("cf-connecting-ip") || "yerel"; // girişsiz yazdığın mesajlar da sayılmasın
   const res = await db.batch([
-    q("SELECT COUNT(*) AS toplam, COUNT(user_id) AS uye FROM presence WHERE last > ?", on),
-    q("SELECT page, COUNT(*) AS n FROM presence WHERE last > ? GROUP BY page ORDER BY n DESC LIMIT 12", on),
-    q("SELECT COALESCE(SUM(last > ?),0) AS bugun, COALESCE(SUM(last > ?),0) AS son24, COUNT(*) AS hafta, COALESCE(SUM(first > ?),0) AS yeni_bugun FROM presence WHERE last > ?", dayStart, d1, dayStart, d7),
-    q("SELECT COUNT(*) AS toplam, COALESCE(SUM(created > ?),0) AS bugun, COALESCE(SUM(created > ?),0) AS hafta FROM users", dayStart, d7),
-    q("SELECT COALESCE(SUM(n),0) AS mesaj, COUNT(*) AS kisi FROM counters WHERE key LIKE ? AND expires > ?", `rl:${today()}:%`, now),
-    q("SELECT COUNT(*) AS toplam FROM chats"),
-    q("SELECT display, login, created FROM users ORDER BY created DESC LIMIT 10"),
-    q("SELECT u.display, u.login, p.page, p.last FROM presence p JOIN users u ON u.id = p.user_id WHERE p.last > ? ORDER BY p.last DESC LIMIT 30", on),
-    q("SELECT strftime('%H', last / 1000, 'unixepoch', '+3 hours') AS saat, COUNT(*) AS n FROM presence WHERE last > ? GROUP BY saat", dayStart),
+    q(`SELECT COUNT(*) AS toplam, COUNT(user_id) AS uye FROM presence WHERE last > ? AND ${P}`, on, ...admins),
+    q(`SELECT page, COUNT(*) AS n FROM presence WHERE last > ? AND ${P} GROUP BY page ORDER BY n DESC LIMIT 12`, on, ...admins),
+    q(`SELECT COALESCE(SUM(last > ?),0) AS bugun, COALESCE(SUM(last > ?),0) AS son24, COUNT(*) AS hafta, COALESCE(SUM(first > ?),0) AS yeni_bugun FROM presence WHERE last > ? AND ${P}`, dayStart, d1, dayStart, d7, ...admins),
+    q(`SELECT COUNT(*) AS toplam, COALESCE(SUM(created > ?),0) AS bugun, COALESCE(SUM(created > ?),0) AS hafta FROM users WHERE login NOT IN (${ph})`, dayStart, d7, ...admins),
+    q(`SELECT COALESCE(SUM(n),0) AS mesaj, COUNT(*) AS kisi FROM counters WHERE key LIKE ? AND expires > ? AND key <> ? AND key NOT IN (SELECT 'rl:' || ? || ':u:' || id FROM users WHERE login IN (${ph}))`, `rl:${day}:%`, now, `rl:${day}:${myIp}`, day, ...admins),
+    q(`SELECT COUNT(*) AS toplam FROM chats WHERE user_id NOT IN (${ADM})`, ...admins),
+    q(`SELECT display, login, created FROM users WHERE login NOT IN (${ph}) ORDER BY created DESC LIMIT 10`, ...admins),
+    q(`SELECT u.display, u.login, p.page, p.last FROM presence p JOIN users u ON u.id = p.user_id WHERE p.last > ? AND p.admin = 0 AND u.login NOT IN (${ph}) ORDER BY p.last DESC LIMIT 30`, on, ...admins),
+    q(`SELECT strftime('%H', last / 1000, 'unixepoch', '+3 hours') AS saat, COUNT(*) AS n FROM presence WHERE last > ? AND ${P} GROUP BY saat`, dayStart, ...admins),
   ]);
   const one = i => (res[i].results || [])[0] || {};
   const all = i => res[i].results || [];
