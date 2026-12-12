@@ -1,0 +1,10 @@
+<!DOCTYPE html>
+<html lang="tr"><head><meta charset="utf-8"><meta name="robots" content="noindex, nofollow"><title>NOVA reklam çizici</title>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@600;700&family=Inter:wght@500;600;700;800&display=swap" rel="stylesheet">
+<style>body{margin:0;background:#050a16}canvas{display:block}</style></head>
+<body><canvas id="c" width="1080" height="1350"></canvas>
+<script src="/reklam-ciz.js"></script>
+<script>
+// Otomatik paylaşım görevi bu sayfayı açar: window.ciz(ad) -> JPEG (base64)
+window.ciz = async ad => { await document.fonts.ready; const c = document.getElementById("c"); novaReklamCiz(c, ad); return c.toDataURL("image/jpeg", 0.9); };
+</script></body></html>

@@ -127,6 +127,7 @@ code{background:var(--panel2);padding:2px 6px;border-radius:6px}
         <button id="adMake" type="button">✨ NOVA yeni reklam üretsin</button>
         <button id="adCopy" class="ghost" type="button" disabled>📋 Metni kopyala</button>
         <button id="adSave" class="ghost" type="button" disabled>⬇ Görseli indir</button>
+        <button id="adPost" type="button" disabled style="background:linear-gradient(180deg,#ff7ac6,#a14bff);color:#fff">📤 Instagram'da paylaş</button>
         <span class="upd" id="adState"></span>
       </div>
       <div class="adwrap">
@@ -136,10 +137,14 @@ code{background:var(--panel2);padding:2px 6px;border-radius:6px}
           <div class="adidea" id="adIdea"></div>
         </div>
       </div>
+      <h2 style="font-size:16px;margin-top:18px">🤖 NOVA'nın paylaşımları</h2>
+      <div class="upd" id="igSetup" style="margin-bottom:8px"></div>
+      <table><thead><tr><th>Ne zaman</th><th>Başlık</th><th>Kim</th><th class="r">Durum</th></tr></thead><tbody id="adList"></tbody></table>
     </section>
   </div>
 </main>
 
+<script src="/reklam-ciz.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -184,44 +189,8 @@ async function load() {
 }
 
 /* ---------- Reklam Stüdyosu ---------- */
-const AC = $("adCanvas"), AX = AC.getContext("2d");
-let curAd = null;
-function rr(x, y, w, h, r) { AX.beginPath(); AX.roundRect(x, y, w, h, r); }
-function fnt(w, s, f = "Inter") { AX.font = `${w} ${s}px "${f}", "Inter", system-ui, "Segoe UI", Roboto, Arial, sans-serif, "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji"`; }
-function wrapText(t, maxW) { const out = []; let cur = ""; for (const w of String(t).split(" ")) { const n = cur ? cur + " " + w : w; if (AX.measureText(n).width > maxW && cur) { out.push(cur); cur = w; } else cur = n; } if (cur) out.push(cur); return out; }
-function drawAd(ad) {
-  const W = 1080, H = 1350;
-  const g = AX.createRadialGradient(W / 2, H * .3, 0, W / 2, H * .3, 1100); g.addColorStop(0, "#0f2f5c"); g.addColorStop(.45, "#061128"); g.addColorStop(1, "#03060f");
-  AX.fillStyle = g; AX.fillRect(0, 0, W, H);
-  const o = AX.createRadialGradient(950, 120, 20, 950, 120, 330); o.addColorStop(0, "#c9f4ff44"); o.addColorStop(.5, "#43d9ff18"); o.addColorStop(1, "#43d9ff00");
-  AX.fillStyle = o; AX.beginPath(); AX.arc(950, 120, 330, 0, 7); AX.fill(); AX.strokeStyle = "#43d9ff33"; AX.lineWidth = 2; AX.stroke();
-  // marka
-  const orb = AX.createRadialGradient(100, 112, 2, 107, 117, 27); orb.addColorStop(0, "#fff"); orb.addColorStop(.4, "#43d9ff"); orb.addColorStop(1, "#1a7dff");
-  AX.save(); AX.shadowColor = "#43d9ff"; AX.shadowBlur = 30; AX.fillStyle = orb; AX.beginPath(); AX.arc(107, 117, 27, 0, 7); AX.fill(); AX.restore();
-  AX.textBaseline = "middle"; AX.textAlign = "left"; fnt(700, 44, "Poppins"); AX.fillStyle = "#e9f1ff"; AX.fillText("NOVA", 150, 119);
-  const nw = AX.measureText("NOVA").width; fnt(500, 32); AX.fillStyle = "#8ea3c4"; AX.fillText("AI Türkiye", 150 + nw + 16, 121);
-  // başlık (vurgu kelimesi camgöbeği)
-  fnt(700, 84, "Poppins"); let lines = wrapText(ad.baslik, 900); let size = 84;
-  if (lines.length > 3) { size = 70; fnt(700, size, "Poppins"); lines = wrapText(ad.baslik, 900); }
-  let y = 230 + size / 2; const vz = (ad.vurgu || "").toLocaleLowerCase("tr");
-  for (const l of lines) { let x = 80; for (const w of l.split(" ")) { const hit = vz && w.toLocaleLowerCase("tr").replace(/[^\p{L}\p{N}]/gu, "") === vz.replace(/[^\p{L}\p{N}]/gu, ""); AX.save(); if (hit) { AX.fillStyle = "#43d9ff"; AX.shadowColor = "#43d9ff"; AX.shadowBlur = 30; } else AX.fillStyle = "#e9f1ff"; AX.fillText(w, x, y); AX.restore(); x += AX.measureText(w + " ").width; } y += size * 1.08; }
-  // alt cümle
-  y += 6; fnt(500, 38); AX.fillStyle = "#b9c8e2"; for (const l of wrapText(ad.alt, 920)) { AX.fillText(l, 80, y + 19); y += 52; }
-  // kartlar
-  y += 26; const cw = 449, ch = 170;
-  ad.kartlar.slice(0, 4).forEach((k, i) => {
-    const x = 80 + (i % 2) * (cw + 22), yy = y + Math.floor(i / 2) * (ch + 22);
-    rr(x, yy, cw, ch, 30); AX.fillStyle = "#0a1426d9"; AX.fill(); AX.strokeStyle = "#1b2c4a"; AX.lineWidth = 2; AX.stroke();
-    fnt(400, 52); AX.fillText(k.emoji, x + 26, yy + 50);
-    fnt(700, 34); AX.fillStyle = "#e9f1ff"; AX.fillText(k.baslik, x + 26, yy + 105);
-    fnt(500, 26); AX.fillStyle = "#8ea3c4"; AX.fillText(k.alt, x + 26, yy + 143);
-  });
-  // adres
-  const u = "nova-ai-tr.pages.dev"; fnt(700, 54, "Poppins"); const uw = AX.measureText(u).width + 108, uy = 1180;
-  AX.save(); AX.shadowColor = "#43d9ff"; AX.shadowBlur = 50; rr(W / 2 - uw / 2, uy, uw, 106, 53); AX.fillStyle = "#0a2040"; AX.fill(); AX.restore();
-  rr(W / 2 - uw / 2, uy, uw, 106, 53); AX.strokeStyle = "#43d9ff"; AX.lineWidth = 3; AX.stroke();
-  AX.textAlign = "center"; AX.fillStyle = "#e9f1ff"; AX.fillText(u, W / 2, uy + 55); AX.textAlign = "left";
-}
+const AC = $("adCanvas");
+let curAd = null, curId = null;
 function adCaption(ad) { return ad.aciklama + "\n\n" + ad.hashtagler.join(" "); }
 $("adMake").onclick = async () => {
   const b = $("adMake"); b.disabled = true; $("adState").textContent = "NOVA düşünüyor…";
@@ -229,16 +198,40 @@ $("adMake").onclick = async () => {
     const r = await fetch("/api/reklam", { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify({ konu: $("adTopic").value }) });
     const d = await r.json();
     if (!r.ok) { $("adState").textContent = d.error === "yogun" ? "NOVA şu an çok yoğun, birazdan tekrar dene." : "Hata: " + (d.detay || d.error); return; }
-    curAd = d.ad; await document.fonts.ready; drawAd(curAd);
+    curAd = d.ad; curId = d.id; await document.fonts.ready; novaReklamCiz(AC, curAd);
     $("adText").textContent = adCaption(curAd);
     $("adIdea").textContent = curAd.video_fikri ? "🎬 Video fikri: " + curAd.video_fikri : "";
-    $("adCopy").disabled = $("adSave").disabled = false; $("adState").textContent = "Hazır! Beğenmezsen tekrar bas.";
+    $("adCopy").disabled = $("adSave").disabled = $("adPost").disabled = false; loadAds(); $("adState").textContent = "Hazır! Beğenmezsen tekrar bas.";
   } catch { $("adState").textContent = "Bağlantı hatası."; }
   finally { b.disabled = false; }
 };
+async function postAd(id, canvas) {
+  const jpeg = canvas.toDataURL("image/jpeg", 0.9);
+  let r = await fetch("/api/reklam/gorsel", { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify({ id, jpeg }) });
+  let d = await r.json(); if (!r.ok) throw new Error(d.detay || d.error);
+  r = await fetch("/api/reklam/paylas", { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify({ id }) });
+  d = await r.json(); if (!r.ok) throw new Error(d.detay || d.error);
+  return d;
+}
+$("adPost").onclick = async () => {
+  if (!curId) return;
+  if (!confirm("Bu reklam şimdi NOVA'nın Instagram hesabında paylaşılsın mı?")) return;
+  const b = $("adPost"); b.disabled = true; $("adState").textContent = "Instagram'a gönderiliyor… (30 sn sürebilir)";
+  try { const d = await postAd(curId, AC); $("adState").innerHTML = d.link ? `Paylaşıldı ✓ <a href="${esc(d.link)}" target="_blank" rel="noopener" style="color:var(--holo)">Gönderiyi aç</a>` : "Paylaşıldı ✓"; }
+  catch (e) { $("adState").textContent = "Paylaşılamadı: " + e.message; b.disabled = false; }
+  loadAds();
+};
+async function loadAds() {
+  try {
+    const r = await fetch("/api/reklam/liste", { credentials: "same-origin", cache: "no-store" }); const d = await r.json(); if (!r.ok) return;
+    $("igSetup").textContent = (d.ig ? "✅ Instagram bağlı" : "⚠️ Instagram henüz bağlı değil (Cloudflare'a IG_TOKEN ekle)") + " · " + (d.oto ? "✅ Günlük otomatik paylaşım anahtarı var" : "⚠️ OTO_KEY eklenmemiş, günlük otomatik paylaşım kapalı");
+    $("adList").innerHTML = d.liste.length ? d.liste.map(a => `<tr><td>${ago(a.created)}</td><td>${esc(a.baslik)}</td><td>${a.kaynak === "otomatik" ? "🤖 NOVA" : "👤 Sen"}</td><td class="r">${a.posted ? (a.link ? `<a href="${esc(a.link)}" target="_blank" rel="noopener" style="color:var(--green)">✅ Paylaşıldı</a>` : "✅ Paylaşıldı") : a.err ? `<span title="${esc(a.err)}" style="color:var(--pink)">❌ Hata</span>` : "📝 Taslak"}</td></tr>`).join("") : `<tr><td colspan="4" class="empty">Henüz reklam yok</td></tr>`;
+  } catch {}
+}
 $("adCopy").onclick = async () => { if (!curAd) return; try { await navigator.clipboard.writeText(adCaption(curAd)); $("adState").textContent = "Metin kopyalandı ✓"; } catch { $("adState").textContent = "Kopyalanamadı; metni elle seç."; } };
 $("adSave").onclick = () => { if (!curAd) return; AC.toBlob(bl => { const a = document.createElement("a"); a.href = URL.createObjectURL(bl); a.download = "NOVA-reklam-" + new Date().toISOString().slice(0, 10) + ".png"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }, "image/png"); };
-(async () => { await document.fonts.ready; AX.fillStyle = "#050a16"; AX.fillRect(0, 0, 1080, 1350); fnt(600, 40); AX.fillStyle = "#8ea3c4"; AX.textAlign = "center"; AX.fillText("NOVA'nın reklamı burada belirecek ✨", 540, 675); AX.textAlign = "left"; })();
+(async () => { await document.fonts.ready; novaReklamBos(AC); })();
+loadAds();
 
 $("yenile").onclick = load;
 load();

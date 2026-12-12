@@ -1,0 +1,36 @@
+name: NOVA günlük Instagram paylaşımı
+
+on:
+  schedule:
+    - cron: "41 16 * * *"   # her gün 19:41 (Türkiye saati)
+  workflow_dispatch:         # Actions sekmesinden "Run workflow" ile elle de çalışır
+    inputs:
+      konu:
+        description: "Konu (boş = NOVA seçsin): genel, sinav, kod, canli, ses, not, hesap"
+        required: false
+        default: ""
+      sadece_taslak:
+        description: "1 yazarsan paylaşmaz, sadece panele taslak düşer"
+        required: false
+        default: "0"
+
+jobs:
+  paylas:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Hazırlık (tarayıcı ve emoji yazı tipi)
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq fonts-noto-color-emoji
+          npm install --no-save playwright@1
+          npx playwright install --with-deps chromium
+      - name: NOVA yazsın, çizsin, paylaşsın
+        env:
+          OTO_KEY: ${{ secrets.OTO_KEY }}
+          KONU: ${{ github.event.inputs.konu }}
+          SADECE_TASLAK: ${{ github.event.inputs.sadece_taslak }}
+        run: node otomatik/paylas.mjs

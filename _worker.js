@@ -66,6 +66,9 @@ export default {
     if (url.pathname === "/api/nabiz") {
       try { return await heartbeat(request, env, url); } catch { return json({ ok: false }); } // sayaç hatası siteyi hiç bozmaz
     }
+    if (url.pathname.startsWith("/api/reklam/")) {
+      try { return await adRoutes(request, env, url); } catch (err) { return json({ error: "sunucu", detay: String(err && err.message || err).slice(0, 300) }, 500); }
+    }
     if (url.pathname === "/api/reklam") {
       try { return await adCreate(request, env, url); } catch (err) { return json({ error: "sunucu", detay: String(err && err.message || err).slice(0, 200) }, 500); }
     }
@@ -1641,8 +1644,15 @@ async function isAdmin(request, env) {
   return { user };
 }
 
+let adReady = false;
 async function adTable(db) {
-  await db.prepare("CREATE TABLE IF NOT EXISTS ads (id TEXT PRIMARY KEY, created INTEGER NOT NULL, topic TEXT, data TEXT NOT NULL, posted INTEGER)").run();
+  if (adReady) return;
+  await db.batch([
+    db.prepare("CREATE TABLE IF NOT EXISTS ads (id TEXT PRIMARY KEY, created INTEGER NOT NULL, topic TEXT, data TEXT NOT NULL, posted INTEGER)"),
+    db.prepare("CREATE TABLE IF NOT EXISTS ayarlar (k TEXT PRIMARY KEY, v TEXT)"),
+  ]);
+  for (const col of ["img TEXT", "link TEXT", "err TEXT", "kaynak TEXT"]) { try { await db.prepare(`ALTER TABLE ads ADD COLUMN ${col}`).run(); } catch {} }
+  adReady = true;
 }
 
 // NOVA'dan yeni bir reklam gönderisi ister (hem yönetim paneli hem ileride otomatik paylaşım kullanır)
@@ -1694,4 +1704,131 @@ async function adCreate(request, env, url) {
   const id = crypto.randomUUID();
   await db.prepare("INSERT INTO ads (id, created, topic, data) VALUES (?, ?, ?, ?)").bind(id, Date.now(), ad.konu, JSON.stringify(ad)).run();
   return json({ id, ad });
+}
+
+// ---------------------------------------------------------------------------
+// OTOMATİK PAYLAŞIM: NOVA reklamını Instagram'a kendisi gönderir.
+// Cloudflare'da gereken gizli değerler:  IG_TOKEN (Instagram uzun ömürlü anahtar),  OTO_KEY (GitHub'daki günlük görevle aynı rastgele şifre)
+// Akış: /api/reklam/oto-uret -> (GitHub görseli çizer) -> /api/reklam/gorsel -> /api/reklam/paylas
+// Görsel herkese açık adresten sunulur: /api/reklam/gorsel/<id>.jpg (Instagram buradan indirir)
+// ---------------------------------------------------------------------------
+const IG = "https://graph.instagram.com";
+
+function otoOk(request, env) {
+  const k = request.headers.get("x-nova-oto") || "";
+  return !!(env.OTO_KEY && env.OTO_KEY.length >= 16 && safeEqual(k, env.OTO_KEY));
+}
+async function adAuth(request, env, url) {
+  if (otoOk(request, env)) return { oto: true };
+  if (!sameOrigin(request, url)) return { error: "izin", code: 403 };
+  return await isAdmin(request, env);
+}
+async function getSetting(db, k) { const r = await db.prepare("SELECT v FROM ayarlar WHERE k = ?").bind(k).first(); return r ? r.v : null; }
+async function setSetting(db, k, v) { await db.prepare("INSERT INTO ayarlar (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v").bind(k, String(v)).run(); }
+
+async function igJson(res) { let d = {}; try { d = await res.json(); } catch {} if (!res.ok || d.error) throw new Error("Instagram: " + ((d.error && (d.error.error_user_msg || d.error.message)) || res.status)); return d; }
+
+// Anahtar 60 gün geçerli; haftada bir yenilenip D1'e yazılır, böylece hiç süresi dolmaz.
+async function igToken(env, db) {
+  if (env.IG_TOKEN && (await getSetting(db, "ig_token_src")) !== env.IG_TOKEN) {   // Cloudflare'a yeni anahtar girildiyse baştan onu kullan
+    await setSetting(db, "ig_token_src", env.IG_TOKEN); await setSetting(db, "ig_token", env.IG_TOKEN);
+    await setSetting(db, "ig_token_at", Date.now()); await db.prepare("DELETE FROM ayarlar WHERE k = 'ig_user'").run();
+  }
+  let tok = await getSetting(db, "ig_token");
+  if (!tok) throw new Error("IG_TOKEN ayarlanmamış");
+  const at = parseInt(await getSetting(db, "ig_token_at") || "0", 10);
+  if (Date.now() - at > 7 * 864e5) {
+    try {
+      const d = await igJson(await fetch(`${IG}/refresh_access_token?grant_type=ig_refresh_token&access_token=${encodeURIComponent(tok)}`));
+      if (d.access_token) { tok = d.access_token; await setSetting(db, "ig_token", tok); await setSetting(db, "ig_token_at", Date.now()); }
+    } catch {} // yenileme başarısız olsa da eski anahtarla devam
+  }
+  return tok;
+}
+async function igUser(tok, db) {
+  const cached = await getSetting(db, "ig_user");
+  if (cached) return JSON.parse(cached);
+  const d = await igJson(await fetch(`${IG}/me?fields=user_id,username&access_token=${encodeURIComponent(tok)}`));
+  const u = { id: d.user_id || d.id, username: d.username || "" };
+  await setSetting(db, "ig_user", JSON.stringify(u));
+  return u;
+}
+async function igPublish(env, db, imageUrl, caption) {
+  const tok = await igToken(env, db);
+  const u = await igUser(tok, db);
+  const form = (o) => new URLSearchParams({ ...o, access_token: tok });
+  let c;
+  try { c = await igJson(await fetch(`${IG}/${u.id}/media`, { method: "POST", body: form({ image_url: imageUrl, caption, is_ai_generated: "true" }) })); }
+  catch { c = await igJson(await fetch(`${IG}/${u.id}/media`, { method: "POST", body: form({ image_url: imageUrl, caption }) })); } // etiket desteklenmezse etiketsiz dene
+  for (let i = 0; i < 10; i++) {   // Instagram görseli indirip hazırlayana kadar bekle
+    const st = await igJson(await fetch(`${IG}/${c.id}?fields=status_code&access_token=${encodeURIComponent(tok)}`));
+    if (st.status_code === "FINISHED") break;
+    if (st.status_code === "ERROR" || st.status_code === "EXPIRED") throw new Error("Instagram görseli işleyemedi (" + st.status_code + ")");
+    await new Promise(r => setTimeout(r, 2500));
+  }
+  const p = await igJson(await fetch(`${IG}/${u.id}/media_publish`, { method: "POST", body: form({ creation_id: c.id }) }));
+  let link = "";
+  try { link = (await igJson(await fetch(`${IG}/${p.id}?fields=permalink&access_token=${encodeURIComponent(tok)}`))).permalink || ""; } catch {}
+  return { mediaId: p.id, link: link || (u.username ? `https://www.instagram.com/${u.username}/` : "") };
+}
+
+function b64ToBytes(b64) { const bin = atob(b64); const a = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i); return a; }
+
+async function adRoutes(request, env, url) {
+  if (!env.NOVA_DB) return json({ error: "db_yok" }, 503);
+  const db = env.NOVA_DB; await adTable(db);
+  const path = url.pathname.slice("/api/reklam/".length);
+
+  // Herkese açık görsel (Instagram buradan indirir)
+  const m = path.match(/^gorsel\/([0-9a-f-]{36})\.jpg$/);
+  if (m && (request.method === "GET" || request.method === "HEAD")) {
+    const r = await db.prepare("SELECT img FROM ads WHERE id = ?").bind(m[1]).first();
+    if (!r || !r.img) return new Response("yok", { status: 404 });
+    return new Response(request.method === "HEAD" ? null : b64ToBytes(r.img), { headers: { "content-type": "image/jpeg", "cache-control": "public, max-age=86400" } });
+  }
+
+  if (request.method !== "POST" && path !== "liste") return json({ error: "method" }, 405);
+  const who = await adAuth(request, env, url);
+  if (who.error) return json({ error: who.error }, who.code);
+  let b = {}; if (request.method === "POST") { try { b = await request.json(); } catch {} }
+
+  if (path === "oto-uret") {   // günlük görev: yeni reklam üret
+    if (!env.GROQ_API_KEY) return json({ error: "anahtar_yok" }, 503);
+    const recent = ((await db.prepare("SELECT data FROM ads ORDER BY created DESC LIMIT 8").all()).results || []).map(r => { try { return JSON.parse(r.data).baslik; } catch { return ""; } }).filter(Boolean);
+    const ad = await generateAd(env, String(b.konu || ""), recent);
+    if (!ad) return json({ error: "yogun" }, 503);
+    const id = crypto.randomUUID();
+    await db.prepare("INSERT INTO ads (id, created, topic, data, kaynak) VALUES (?, ?, ?, ?, ?)").bind(id, Date.now(), ad.konu, JSON.stringify(ad), who.oto ? "otomatik" : "panel").run();
+    return json({ id, ad });
+  }
+  if (path === "gorsel") {     // çizilen görseli kaydet
+    const id = String(b.id || ""); const img = String(b.jpeg || "").replace(/^data:image\/jpeg;base64,/, "");
+    if (!/^[0-9a-f-]{36}$/.test(id) || !/^[A-Za-z0-9+/=]+$/.test(img) || img.length < 1000 || img.length > 1500000) return json({ error: "gecersiz" }, 400);
+    const r = await db.prepare("UPDATE ads SET img = ? WHERE id = ?").bind(img, id).run();
+    if (!r.meta || !r.meta.changes) return json({ error: "reklam_yok" }, 404);
+    return json({ ok: true, url: `${url.origin}/api/reklam/gorsel/${id}.jpg` });
+  }
+  if (path === "paylas") {     // Instagram'a gönder
+    const id = String(b.id || "");
+    const row = await db.prepare("SELECT data, img, posted, link FROM ads WHERE id = ?").bind(id).first();
+    if (!row) return json({ error: "reklam_yok" }, 404);
+    if (row.posted) return json({ ok: true, link: row.link, zaten: true });
+    if (!row.img) return json({ error: "gorsel_yok" }, 400);
+    const ad = JSON.parse(row.data);
+    const caption = (ad.aciklama + "\n\n" + (ad.hashtagler || []).join(" ")).slice(0, 2100);
+    try {
+      const r = await igPublish(env, db, `${url.origin}/api/reklam/gorsel/${id}.jpg`, caption);
+      await db.prepare("UPDATE ads SET posted = ?, link = ?, err = NULL WHERE id = ?").bind(Date.now(), r.link, id).run();
+      return json({ ok: true, link: r.link });
+    } catch (err) {
+      const msg = String(err && err.message || err).slice(0, 300);
+      await db.prepare("UPDATE ads SET err = ? WHERE id = ?").bind(msg, id).run();
+      return json({ error: "instagram", detay: msg }, 502);
+    }
+  }
+  if (path === "liste") {      // panel: son reklamlar ve paylaşım durumu
+    const rows = (await db.prepare("SELECT id, created, data, posted, link, err, kaynak, img IS NOT NULL AS gorsel FROM ads ORDER BY created DESC LIMIT 15").all()).results || [];
+    return json({ ig: !!(env.IG_TOKEN || await getSetting(db, "ig_token")), oto: !!env.OTO_KEY, liste: rows.map(r => { let a = {}; try { a = JSON.parse(r.data); } catch {} return { id: r.id, created: r.created, baslik: a.baslik || "", posted: r.posted, link: r.link, err: r.err, kaynak: r.kaynak || "panel", gorsel: !!r.gorsel }; }) });
+  }
+  return json({ error: "bulunamadi" }, 404);
 }
