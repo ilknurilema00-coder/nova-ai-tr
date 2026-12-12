@@ -150,6 +150,17 @@ dialog::backdrop{background:#000a}
 .pro{border:1px dashed #2c4777;border-radius:12px;padding:10px 12px;font-size:13px;color:var(--mute)}
 .pro b{color:var(--warm)}
 .trow{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:10px;border-bottom:1px solid var(--line);padding:4px 0;margin:0!important}
+.promo{max-width:760px;margin:22px auto 0;background:linear-gradient(135deg,#0d1f3d,#0a1426 70%);border:1px solid #1f3d6b;border-radius:20px;padding:18px;text-align:center}
+.promo h2{font:600 20px/1.3 Sora,sans-serif;margin:0 0 4px;color:var(--ink)}
+.promo .sub{color:var(--mute);font-size:14px;margin:0 0 12px}
+.promoBtn{border:0;border-radius:999px;padding:12px 22px;font:700 15.5px Manrope,sans-serif;color:#031024;background:linear-gradient(180deg,#5fe3ff,#1a9dff);box-shadow:0 0 24px #43d9ff55;cursor:pointer}
+.promoBtn:hover{filter:brightness(1.08)}
+.pcards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-top:14px;text-align:left}
+.pcard{background:#0a1426;border:1px solid var(--line);border-radius:14px;padding:10px 12px;font-size:13.5px;color:#b9c8e2;transition:transform .35s,border-color .35s,box-shadow .35s,background .35s}
+.pcard b{display:block;color:var(--ink);font-size:14.5px;margin-bottom:2px}
+.pcard i{font-style:normal;font-size:20px;display:block;margin-bottom:4px}
+.pcard.on{border-color:var(--holo);background:#0f2a4a;box-shadow:0 0 22px #43d9ff44;transform:translateY(-3px) scale(1.03)}
+.pcap{min-height:1.5em;margin:12px auto 0;max-width:620px;color:#d5e3fa;font-size:15px}
 .about{max-width:760px;margin:26px auto 0;text-align:left;color:#b9c8e2;font-size:15px}
 .about p{text-align:left;margin:0 0 10px;max-width:none;color:#b9c8e2}
 .about h2{font:600 20px/1.3 Sora,sans-serif;color:var(--ink);margin:0 0 8px}
@@ -439,6 +450,22 @@ dialog::backdrop{background:#000a}
         <button type="button">Atatürk'ün gençliğe verdiği önemi anlat</button>
         <button type="button">Bana motivasyon verecek kısa bir konuşma yap</button>
       </div>
+      <section class="promo" aria-labelledby="tanitim">
+        <h2 id="tanitim">✨ NOVA kendini tanıtsın</h2>
+        <p class="sub">Bir dakikada NOVA'nın neler yapabildiğini kendi sesinden dinle.</p>
+        <button class="promoBtn" id="promoBtn" type="button">▶ NOVA, kendini tanıt!</button>
+        <div class="pcap" id="promoCap" aria-live="polite"></div>
+        <div class="pcards" id="pcards">
+          <div class="pcard" data-k="chat"><i>💬</i><b>Türkçe sohbet</b>Her soruna samimi, net cevap</div>
+          <div class="pcard" data-k="voice"><i>🔊</i><b>Sesli NOVA</b>Konuşur, seni dinler, hologramıyla canlanır</div>
+          <div class="pcard" data-k="web"><i>🌐</i><b>Canlı bilgi</b>Haber, döviz, altın, borsa, hava durumu</div>
+          <div class="pcard" data-k="plan"><i>📚</i><b>Çalışma planı</b>KPSS, DGS, YKS için gün gün program</div>
+          <div class="pcard" data-k="note"><i>📒</i><b>Not defteri</b>Klavye ya da tablet kalemiyle not</div>
+          <div class="pcard" data-k="code"><i>💻</i><b>Kod alanı</b>Python, JS, HTML/CSS, SQL tarayıcıda</div>
+          <div class="pcard" data-k="acct"><i>👤</i><b>Her cihazda</b>Ücretsiz hesap, sohbetlerin seninle</div>
+          <div class="pcard" data-k="free"><i>🎁</i><b>Ücretsiz</b>Türkçe, uygulama gibi yüklenebilir</div>
+        </div>
+      </section>
       <section class="about" aria-labelledby="hakkinda">
         <h2 id="hakkinda">NOVA AI Türkiye nedir?</h2>
         <p>NOVA, Türkçe konuşan, sesli cevap verebilen, internete bağlı ücretsiz bir <a href="/turkce-yapay-zeka" style="color:var(--holo)">Türkçe yapay zekâ</a> asistanıdır. Üyelik gerekmez; sorunu yaz ya da mikrofona söyle.</p>
@@ -893,7 +920,7 @@ async function send(text){ lastUserText=String(text||"");
   const me={ctl:new AbortController(), el, raw:"", notes:[], seen:new Set(), chat:current}; active=me;
   // Her zaman: hep internete bak. Otomatik: belli ise biz karar veririz, emin değilsek sunucu hızlıca karar verir.
   const useWeb=webMode==="on"||WEB_RE.test(text)?true:NO_WEB_RE.test(text.trim())?false:"auto";
-  busy=true; mode="think"; setStatus(useWeb===true?"🌐 İnternette arıyor…":"Düşünüyor…"); syncSend(); spokenUpTo=0;
+  stopPromo(); busy=true; mode="think"; setStatus(useWeb===true?"🌐 İnternette arıyor…":"Düşünüyor…"); syncSend(); spokenUpTo=0;
   let answer="";
   try{
     const reqInit={method:"POST", signal:me.ctl.signal, headers:{"content-type":"application/json"},
@@ -997,7 +1024,56 @@ const ro=new ResizeObserver(()=>{ dpr=Math.min(2,window.devicePixelRatio||1); W=
 ro.observe(cv);
 const PTS=[]; { const N=520, ga=Math.PI*(3-Math.sqrt(5)); for(let i=0;i<N;i++){ const y=1-2*(i+.5)/N, r=Math.sqrt(1-y*y); PTS.push([Math.cos(ga*i)*r,y,Math.sin(ga*i)*r,Math.random()*6.28]); } }
 function setStatus(s){ statusEl.textContent=s; }
-$("hush").onclick=()=>{ stopSpeech(); setStatus(idleText()); };
+$("hush").onclick=()=>{ stopSpeech(); stopPromo(); setStatus(idleText()); };
+
+/* ---------- tanıtım: NOVA kendi reklamını yapar (yapay zekâya istek atmaz, hak harcamaz) ---------- */
+const PROMO=[
+  ["chat","Merhaba! Ben NOVA, Türkiye'nin Türkçe konuşan yapay zekâ asistanıyım."],
+  ["chat","Ödevden koda, merak ettiğin her şeye samimi ve net cevap veririm."],
+  ["voice","Üstelik konuşabiliyorum! Cevaplarımı sesli okurum, mikrofona söylediklerini de anlarım."],
+  ["web","Haberleri, döviz ve altın fiyatlarını, borsayı ve hava durumunu o anda internetten bakıp kaynağıyla söylerim."],
+  ["plan","Sınava mı hazırlanıyorsun? KPSS, DGS ya da YKS için gün gün, soru sayılı çalışma planı hazırlarım."],
+  ["note","Not defterimde klavyeyle ya da tablet kalemiyle not alabilir, sayfayı bana özetletebilirsin."],
+  ["code","Kod alanımda Python, JavaScript, HTML ve SQL çalıştır; hata çıkarsa Türkçe açıklarım."],
+  ["acct","Ücretsiz hesap açarsan sohbetlerin, notların ve kodların her cihazda seninle olur."],
+  ["free","Ve en güzeli: tamamen ücretsizim! Hadi, ilk sorunu yaz, tanışalım!"],
+];
+let promoRun=0;
+function promoMark(k,text){
+  document.querySelectorAll("#pcards .pcard").forEach(c=>c.classList.toggle("on",c.dataset.k===k));
+  $("promoCap").textContent=text||"";
+}
+function stopPromo(){
+  if(!promoRun) return;
+  promoRun=0; promoMark(null,""); $("promoBtn").textContent="▶ NOVA, kendini tanıt!";
+  if(mode==="speak") mode=busy?"write":"idle";
+}
+function promoSay(text, run){
+  return new Promise(res=>{
+    const wait=()=>setTimeout(res, 900+text.length*55);
+    if(!synth){ wait(); return; }
+    const u=new SpeechSynthesisUtterance(text);
+    u.lang="tr-TR"; if(trVoice) u.voice=trVoice; u.rate=1.03;
+    const t0=Date.now(), minMs=700+text.length*45;   // ses yoksa/hata verirse yazı yine okunacak kadar ekranda kalsın
+    let ok=false; const fin=()=>{ if(ok) return; ok=true; clearTimeout(g); setTimeout(res, Math.max(0, minMs-(Date.now()-t0))); };
+    const g=setTimeout(()=>{ try{ synth.cancel(); }catch(e){} fin(); }, 4000+text.length*110);
+    u.onend=()=>{ setSpeaking(false); fin(); }; u.onerror=u.onend;
+    if(run===promoRun){ mode="speak"; setSpeaking(true); setStatus("Kendini tanıtıyor…"); }
+    synth.speak(u);
+  });
+}
+$("promoBtn").onclick=async()=>{
+  if(promoRun){ stopSpeech(); stopPromo(); setStatus(idleText()); return; }
+  stopSpeech(); spokenUpTo=0;
+  const run=promoRun=Date.now();
+  $("promoBtn").textContent="■ Durdur";
+  for(const [k,text] of PROMO){
+    if(run!==promoRun) return;
+    promoMark(k,text);
+    await promoSay(text, run);
+  }
+  if(run===promoRun){ stopPromo(); setStatus(idleText()); $("input").focus(); }
+};
 function flagImage(G){
   if(flagCache&&flagCache.G===G) return flagCache.c;
   const L=Math.max(2,G/30), Wf=1.5*G, c=document.createElement("canvas"); c.width=Math.ceil((L+Wf)*dpr); c.height=Math.ceil(G*dpr);
