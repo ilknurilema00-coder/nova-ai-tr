@@ -66,6 +66,9 @@ export default {
     if (url.pathname === "/api/nabiz") {
       try { return await heartbeat(request, env, url); } catch { return json({ ok: false }); } // sayaç hatası siteyi hiç bozmaz
     }
+    if (url.pathname === "/api/reklam") {
+      try { return await adCreate(request, env, url); } catch (err) { return json({ error: "sunucu", detay: String(err && err.message || err).slice(0, 200) }, 500); }
+    }
     if (url.pathname === "/api/yonetim") {
       try { return await adminStats(request, env); } catch (err) { return json({ error: "sunucu", detay: String(err && err.message || err).slice(0, 200) }, 500); }
     }
@@ -1612,4 +1615,83 @@ async function adminStats(request, env) {
     mesaj: { bugun: m.mesaj || 0, kisi: m.kisi || 0 },
     sohbet: { toplam: one(5).toplam || 0 },
   });
+}
+
+// ---------------------------------------------------------------------------
+// REKLAM STÜDYOSU (/yonetim içinde, yalnızca yönetici): NOVA kendi tanıtım gönderisini kendisi yazar.
+// Görsel, yönetim sayfasında bu metinden çizilir. Üretilenler "ads" tablosunda saklanır.
+// ---------------------------------------------------------------------------
+const AD_TOPICS = {
+  genel: "NOVA'nın genel tanıtımı: Türkçe, ücretsiz, sesli yapay zekâ asistanı",
+  sinav: "KPSS, DGS, YKS'ye hazırlanan öğrenciler için gün gün çalışma planı, ilerleme takibi ve odak sayacı",
+  kod: "Kod alanı: tarayıcıda Python, JavaScript, HTML/CSS ve SQL çalıştırma, Türkçe hata ipuçları, 'hatayı NOVA'ya sor'",
+  canli: "İnternetten canlı bilgi: döviz kurları (TCMB), altın, borsa, haberler, hava durumu, kaynaklarıyla",
+  ses: "Sesli NOVA: cevapları sesli okuma, mikrofonla konuşarak yazma, konuşan hologram",
+  not: "Not defteri: klavye ya da tablet kalemi, fosforlu kalem, sayfa sayfa defterler, NOVA'ya özetletme",
+  hesap: "Ücretsiz hesap: sohbetler, notlar ve kodlar her cihazda; telefona ve bilgisayara uygulama gibi yüklenebilir",
+};
+const AD_FACTS = "NOVA'NIN GERÇEK ÖZELLİKLERİ (sadece bunları kullan, başka özellik UYDURMA): Türkçe sohbet; cevapları sesli okuma, mikrofonla yazma, konuşan hologram; internetten canlı bilgi (Google Haberler, Vikipedi, TCMB döviz kurları, altın, borsa, Open-Meteo hava durumu) ve kaynaklarıyla cevap; KPSS/DGS/YKS için gün gün, soru sayılı çalışma planı, ilerleme takibi, odak sayacı; not defteri (klavye, tablet kalemi, fosforlu kalem, PNG indirme, NOVA'ya özetletme); kod alanı (Python, JavaScript, HTML/CSS, SQL tarayıcıda, Türkçe hata ipuçları); ücretsiz hesap ile her cihazda eşitleme; 'artık bana … de' diye öğretilenleri hatırlama; PWA olarak yüklenebilme; tamamen ücretsiz. Adres: nova-ai-tr.pages.dev";
+
+async function isAdmin(request, env) {
+  const admins = adminLogins(env);
+  if (!admins.length) return { error: "admin_ayarsiz", code: 403 };
+  const user = await currentUser(request, env).catch(() => null);
+  if (!user) return { error: "giris_yok", code: 401 };
+  if (!admins.includes(user.login)) return { error: "yetki_yok", code: 403 };
+  return { user };
+}
+
+async function adTable(db) {
+  await db.prepare("CREATE TABLE IF NOT EXISTS ads (id TEXT PRIMARY KEY, created INTEGER NOT NULL, topic TEXT, data TEXT NOT NULL, posted INTEGER)").run();
+}
+
+// NOVA'dan yeni bir reklam gönderisi ister (hem yönetim paneli hem ileride otomatik paylaşım kullanır)
+async function generateAd(env, topic, recent = []) {
+  const key = AD_TOPICS[topic] ? topic : Object.keys(AD_TOPICS)[Math.floor(Math.random() * Object.keys(AD_TOPICS).length)];
+  const prompt = [
+    "Sen NOVA'sın, NOVA AI Türkiye'nin yapay zekâ asistanı. Şimdi KENDİ reklamını yapıyorsun: Instagram/TikTok için bir tanıtım gönderisi hazırla.",
+    `Bu gönderinin konusu: ${AD_TOPICS[key]}.`,
+    AD_FACTS,
+    "Hedef kitle: Türkiye'deki öğrenciler ve gençler. Dil: samimi, enerjik, esprili ama abartısız; yalan vaat yok, başka yapay zekâları kötüleme yok, fiyat/kur/sayı gibi anlık veri yazma.",
+    recent.length ? "Daha önce şu başlıkları kullandın, bunlardan FARKLI ve yeni bir fikir bul: " + recent.join(" | ") : "",
+    'Sadece şu JSON\'u döndür: {"baslik":"görseldeki ana başlık, en fazla 6 kelime, vurucu","vurgu":"başlıktaki renkli yazılacak TEK kelime (başlıkta aynen geçmeli)","alt":"görselde başlığın altındaki tek cümle, en fazla 16 kelime","kartlar":[{"emoji":"tek emoji","baslik":"en fazla 3 kelime","alt":"en fazla 5 kelime"}] (tam 4 kart),"aciklama":"gönderi açıklaması: 2-4 kısa cümle, emojili, sonunda 👉 nova-ai-tr.pages.dev","hashtagler":["6-8 Türkçe hashtag, # işaretiyle"],"video_fikri":"bu konu için 15 saniyelik TikTok videosu fikri, 1-2 cümle"}',
+  ].filter(Boolean).join("\n");
+  for (const model of MODELS) {
+    const res = await groqCall(model, { messages: [{ role: "user", content: prompt }], temperature: 0.95, max_tokens: 1200, response_format: { type: "json_object" } }, env);
+    if (!res || !res.ok) continue;
+    try {
+      const data = await res.json();
+      const t = data.choices[0].message.content;
+      const j = JSON.parse(t.slice(t.indexOf("{"), t.lastIndexOf("}") + 1));
+      const str = (v, n) => String(v || "").replace(/\s+/g, " ").trim().slice(0, n);
+      const ad = {
+        konu: key,
+        baslik: str(j.baslik, 70), vurgu: str(j.vurgu, 30), alt: str(j.alt, 140),
+        kartlar: (Array.isArray(j.kartlar) ? j.kartlar : []).slice(0, 4).map(k => ({ emoji: str(k.emoji, 8) || "✨", baslik: str(k.baslik, 28), alt: str(k.alt, 40) })),
+        aciklama: str(j.aciklama, 700), hashtagler: (Array.isArray(j.hashtagler) ? j.hashtagler : []).slice(0, 10).map(h => "#" + str(h, 40).replace(/^#+/, "").replace(/\s+/g, "")).filter(h => h.length > 1),
+        video_fikri: str(j.video_fikri, 300),
+      };
+      if (!ad.baslik || ad.kartlar.length < 4) continue;
+      if (!/nova-ai-tr\.pages\.dev/.test(ad.aciklama)) ad.aciklama += " 👉 nova-ai-tr.pages.dev";
+      return ad;
+    } catch { continue; }
+  }
+  return null;
+}
+
+async function adCreate(request, env, url) {
+  if (request.method !== "POST") return json({ error: "method" }, 405);
+  if (!sameOrigin(request, url)) return json({ error: "izin" }, 403);
+  if (!env.NOVA_DB) return json({ error: "db_yok" }, 503);
+  if (!env.GROQ_API_KEY) return json({ error: "anahtar_yok" }, 503);
+  const who = await isAdmin(request, env);
+  if (who.error) return json({ error: who.error }, who.code);
+  let b = {}; try { b = await request.json(); } catch {}
+  const db = env.NOVA_DB; await adTable(db);
+  const recent = ((await db.prepare("SELECT data FROM ads ORDER BY created DESC LIMIT 8").all()).results || []).map(r => { try { return JSON.parse(r.data).baslik; } catch { return ""; } }).filter(Boolean);
+  const ad = await generateAd(env, String(b.konu || ""), recent);
+  if (!ad) return json({ error: "yogun" }, 503);
+  const id = crypto.randomUUID();
+  await db.prepare("INSERT INTO ads (id, created, topic, data) VALUES (?, ?, ?, ?)").bind(id, Date.now(), ad.konu, JSON.stringify(ad)).run();
+  return json({ id, ad });
 }
