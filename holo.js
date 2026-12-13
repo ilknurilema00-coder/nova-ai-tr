@@ -137,6 +137,11 @@
     if (/^(uyu|uyku moduna geç|iyi geceler)\b/i.test(text)) { say("İyi geceler."); sleep(); return; }
     const low = text.toLocaleLowerCase("tr");
     if (/^(çık|holo ?moddan çık)\b/.test(low)) { close(); return; }
+    if (/(eller? serbest|kamera|el kontrol|el takib)/.test(low)) {   // "eller serbest aç / kapat"
+      if (/(kapat|kapa|durdur|gizle)/.test(low)) { if (camOn) camStop(); talkThen("Eller serbest modu kapandı."); }
+      else { if (!camOn) camStart(); talkThen("Eller serbest modu açılıyor."); }
+      return;
+    }
     const m = low.match(/(plan|not|defter|kod|python|borsa|piyasa|altın|döviz)/);
     const pid = m ? (/plan/.test(m[1]) ? "plan" : /not|defter/.test(m[1]) ? "not" : /kod|python/.test(m[1]) ? "py" : "pz") : null;
     if (/(kapat|gizle|kaldır)/.test(low) && (pid || /(hepsi|tümü|tüm|bütün|panel)/.test(low))) {
