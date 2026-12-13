@@ -1583,6 +1583,14 @@ async function heartbeat(request, env, url) {
       .bind(vid, user ? user.id : null, page, now, now, isAdmin ? 1 : 0, geo.country, geo.region, geo.city),
     db.prepare("INSERT OR IGNORE INTO visits (vid, day) VALUES (?, ?)").bind(vid, today()), // günde bir satır
   ]);
+  // Sayaçtan ÖNCE de gelmiş mi? Tarayıcıdaki en eski NOVA kaydının tarihi (ilk) ya da hesabın açılış tarihi,
+  // o günü ziyaret günü olarak ekler; böylece eskiden gelip şimdi dönen kişi "yeni" sanılmaz.
+  let ilk = Number(b.ilk) || 0;
+  if (b.f && user) { const c = await db.prepare("SELECT created FROM users WHERE id = ?").bind(user.id).first().catch(() => null); if (c && c.created && (!ilk || c.created < ilk)) ilk = c.created; }
+  if (b.f && ilk >= Date.UTC(2024, 0, 1) && ilk < now - 864e5) {
+    ilk = Math.max(ilk, now - 89 * 864e5); // 90 günden eski kayıtlar zaten silinir; en eski 89 gün önce say
+    await db.prepare("INSERT OR IGNORE INTO visits (vid, day) VALUES (?, ?)").bind(vid, new Date(ilk + 3 * 3600e3).toISOString().slice(0, 10)).run();
+  }
   if (Math.random() < 0.01) await db.batch([
     db.prepare("DELETE FROM presence WHERE last < ?").bind(now - 90 * 864e5),
     db.prepare("DELETE FROM visits WHERE day < ?").bind(new Date(now + 3 * 3600e3 - 90 * 864e5).toISOString().slice(0, 10)),
