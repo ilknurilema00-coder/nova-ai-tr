@@ -137,7 +137,8 @@
     if (/^(uyu|uyku moduna geç|iyi geceler)\b/i.test(text)) { say("İyi geceler."); sleep(); return; }
     const low = text.toLocaleLowerCase("tr");
     if (/^(çık|holo ?moddan çık)\b/.test(low)) { close(); return; }
-    if (/(eller? serbest|kamera|el kontrol|el takib)/.test(low)) {   // "eller serbest aç / kapat"
+    if (/(serbest|kamera|el kontrol|el takib|eller)/.test(low) && /(aç|başlat|kapat|kapa|durdur|gizle|mod)/.test(low)) {
+      $("hQ").textContent = "Sen: " + text;   // "eller serbest aç / kapat"
       if (/(kapat|kapa|durdur|gizle)/.test(low)) { if (camOn) camStop(); talkThen("Eller serbest modu kapandı."); }
       else { if (!camOn) camStart(); talkThen("Eller serbest modu açılıyor."); }
       return;
@@ -166,7 +167,8 @@
   function isEcho(heard, strict) {
     const h = words(heard); if (!h.length) return true;
     const now = performance.now();
-    const sp = new Set(words(spokenLog.filter(x => now - x[0] < 120000).map(x => x[1]).join(" ") + " " + lastSpoken + " " + (NOVA.last() || "")));
+    if (now - lastSpeakAt > 4000) return false;   // yankı sadece NOVA konuşurken / hemen sonra gelir; sonrası hep senin sözün
+    const sp = new Set(words(spokenLog.filter(x => now - x[0] < 30000).map(x => x[1]).join(" ") + " " + lastSpoken + " " + (NOVA.last() || "")));
     return h.filter(w => sp.has(w)).length / h.length >= (strict ? .34 : .5);
   }
   function stopTalking() { try { NOVA.stop(); } catch { } try { speechSynthesis.cancel(); } catch { } }
