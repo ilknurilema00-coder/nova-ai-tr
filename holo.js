@@ -38,7 +38,7 @@
   root.innerHTML = `<canvas id="hCv"></canvas>
   <div id="hTop"><b>NOVA</b><span class="st" id="hState">Uykuda</span><span class="sp"></span><span id="hClock"></span>
     <button id="hPan" type="button">🪟 Paneller</button><button id="hClap" type="button" title="Mikrofonla alkışı dinle">👏 Alkış</button><button id="hCamB" type="button" title="Kamerayla el kontrolü">📷 El</button><button id="hMic" type="button">🎤 Konuş</button><button id="hX" type="button">✕ Çık</button></div>
-  <div id="hSay"><div class="q" id="hQ">💤 Uyku modu · alkışla ya da küreye dokun, uyansın</div><div class="a" id="hA"></div>
+  <div id="hSay"><div class="q" id="hQ">💤 Uyku modu · alkışla ya da "NOVA" de, uyansın · uyanıkken parmak şıklat, uyusun</div><div class="a" id="hA"></div>
     <form id="hF"><input id="hIn" placeholder="NOVA'ya yaz ya da 🎤 ile söyle…" autocomplete="off"><button type="submit">➤</button></form></div>
   <video id="hCam" playsinline muted hidden></video><div id="hCur"></div>
   <div id="hHelp">🖐️ <b>El:</b> işaret parmağın imleç · <b>kısa sıkıştır-bırak</b> = tıkla · <b>sıkıştırıp tut</b> = paneli taşı · eli hızlıca <b>sağa-sola çek</b> = panel değiştir.<br>🗣️ <b>Ses:</b> "not defterini aç / kapat", "hepsini kapat", "uyu", "çık".</div>`;
@@ -125,12 +125,12 @@
 
   // ---------- uyku / uyanma / konuşma ----------
   const setState = s => { $("hState").textContent = s; };
-  let lastSpoken = "";
+  let lastSpoken = "", wokeAt = 0, lastHeard = 0;
   function talkThen(text) { say(text); }
   function afterSpeech() { }
 
   function say(text) { lastSpoken = text; try { if (!speechSynthesis) return; const u = new SpeechSynthesisUtterance(text); u.lang = "tr-TR"; const v = speechSynthesis.getVoices().find(v => /^tr/i.test(v.lang)); if (v) u.voice = v; speechSynthesis.speak(u); } catch { } }
-  function wake() { if (awake) return; awake = true; setState("Uyanık"); $("hQ").textContent = "Efendim? Sor, dinliyorum."; talkThen("Efendim?"); startRec(); }
+  function wake() { if (awake) return; awake = true; wokeAt = performance.now(); setState("Uyanık"); $("hQ").textContent = "Efendim? Sor, dinliyorum."; talkThen("Efendim?"); startRec(); }
   function sleep() { awake = false; try { speechSynthesis.cancel(); NOVA.stop(); } catch { } setState("Uykuda"); $("hQ").textContent = "💤 Uyku modu · alkışla ya da \"NOVA\" de, uyansın"; }
   async function ask(text) {
     text = String(text || "").trim(); if (!text) return;
@@ -163,7 +163,7 @@
     rec.onresult = ev => {
       let fin = "", it = "";
       for (let i = ev.resultIndex; i < ev.results.length; i++) { const r = ev.results[i]; if (r.isFinal) fin += r[0].transcript; else it += r[0].transcript; }
-      const heard = (fin + " " + it).trim(); if (!heard) return;
+      const heard = (fin + " " + it).trim(); if (!heard) return; lastHeard = performance.now();
       const talking = speechSynthesis && speechSynthesis.speaking;
       if (talking) { if (isEcho(heard) || words(heard).length < 2) return; stopTalking(); }   // sen konuşmaya başladın → NOVA susar
       if (awake) { setState("Seni dinliyorum…"); $("hQ").textContent = "🎤 " + (buf + fin + " " + it).trim(); }
@@ -190,14 +190,20 @@
     try {
       clapStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
       const ac = new AudioContext(); try { await ac.resume(); } catch { } const an = ac.createAnalyser(); an.fftSize = 1024; ac.createMediaStreamSource(clapStream).connect(an);
-      const buf = new Float32Array(an.fftSize); let floor = .01, prev = 0, last = 0;
+      const buf = new Float32Array(an.fftSize); let floor = .01, prev = 0, last = 0, cand = null;
       const loop = () => {
         clapRaf = requestAnimationFrame(loop); an.getFloatTimeDomainData(buf);
         let pk = 0, sum = 0; for (const v of buf) { const a = Math.abs(v); if (a > pk) pk = a; sum += v * v; } const rms = Math.sqrt(sum / buf.length);
         const now = performance.now();
         // alkış: ani ve kısa ses patlaması (önceki kareye ve ortam sesine göre birden yükselir)
         if (ac.state === "suspended") ac.resume().catch(() => { });
-        if (pk > .12 && rms > floor * 5 && rms > prev * 2.5 && now - last > 400 && !(speechSynthesis && speechSynthesis.speaking)) { last = now; if (!awake) wake(); }
+        // şıklatma/alkış = çok kısa ses patlaması: 150 ms içinde sönmeli (konuşma sesi uzun sürer, onu saymıyoruz)
+        if (cand && now - cand.t > 150) { const short = cand.min < cand.rms * .3; const c = cand; cand = null;
+          if (short && now - lastHeard > 700) { last = now;
+            if (!awake) wake();
+            else if (now - wokeAt > 2000) { panels.forEach(p => p.el.hidden = true); say("Görüşürüz."); sleep(); } } }
+        if (cand) cand.min = Math.min(cand.min, rms);
+        else if (pk > .12 && rms > floor * 5 && rms > prev * 2.5 && now - last > 600 && !(speechSynthesis && speechSynthesis.speaking)) cand = { t: now, rms, min: rms };
         prev = rms; floor = floor * .97 + Math.min(rms, .05) * .03;
       };
       loop(); clapStream._ac = ac; $("hClap").classList.add("on"); $("hClap").textContent = "👏 Dinliyor";
