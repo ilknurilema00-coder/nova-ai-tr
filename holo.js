@@ -41,7 +41,7 @@
   <div id="hSay"><div class="q" id="hQ">💤 Uyku modu · alkışla ya da küreye dokun, uyansın</div><div class="a" id="hA"></div>
     <form id="hF"><input id="hIn" placeholder="NOVA'ya yaz ya da 🎤 ile söyle…" autocomplete="off"><button type="submit">➤</button></form></div>
   <video id="hCam" playsinline muted hidden></video><div id="hCur"></div>
-  <div id="hHelp">🖐️ <b>El kontrolü:</b> işaret parmağın imleç olur · başparmak + işaret parmağını <b>sıkıştır</b> = paneli tut/taşı · eli hızlıca <b>sağa-sola çek</b> = panel değiştir · fareyle de sürükleyebilirsin.</div>`;
+  <div id="hHelp">🖐️ <b>El:</b> işaret parmağın imleç · <b>kısa sıkıştır-bırak</b> = tıkla · <b>sıkıştırıp tut</b> = paneli taşı · eli hızlıca <b>sağa-sola çek</b> = panel değiştir.<br>🗣️ <b>Ses:</b> "not defterini aç / kapat", "hepsini kapat", "uyu", "çık".</div>`;
   document.body.appendChild(root);
 
   // ---------- paneller ----------
@@ -125,28 +125,37 @@
 
   // ---------- uyku / uyanma / konuşma ----------
   const setState = s => { $("hState").textContent = s; };
+  function talkThen(text) { say(text); afterSpeech(); }
+  function afterSpeech() { clearInterval(afterSpeech.t); let quiet = 0; afterSpeech.t = setInterval(() => { const sp = speechSynthesis && (speechSynthesis.speaking || speechSynthesis.pending); quiet = sp ? 0 : quiet + 1; if (quiet >= 3) { clearInterval(afterSpeech.t); if (awake && !root.hidden) listen(); } }, 250); }
   function say(text) { try { if (!speechSynthesis) return; const u = new SpeechSynthesisUtterance(text); u.lang = "tr-TR"; const v = speechSynthesis.getVoices().find(v => /^tr/i.test(v.lang)); if (v) u.voice = v; speechSynthesis.speak(u); } catch { } }
-  function wake() { if (awake) return; awake = true; setState("Uyanık"); $("hQ").textContent = "Efendim? Sor, dinliyorum."; say("Efendim?"); renderPlan(); renderMarket(); setTimeout(listen, 900); }
-  function sleep() { awake = false; setState("Uykuda"); $("hQ").textContent = "💤 Uyku modu · alkışla ya da küreye dokun, uyansın"; try { speechSynthesis.cancel(); } catch { } }
+  function wake() { if (awake) return; awake = true; setState("Uyanık"); $("hQ").textContent = "Efendim? Sor, dinliyorum."; talkThen("Efendim?"); }
+  function sleep() { awake = false; clearInterval(afterSpeech.t); clearTimeout(listen.r); try { rec && rec.abort(); } catch { } setState("Uykuda"); $("hQ").textContent = "💤 Uyku modu · alkışla ya da küreye dokun, uyansın"; try { speechSynthesis.cancel(); } catch { } }
   async function ask(text) {
     text = String(text || "").trim(); if (!text) return;
     if (/^(uyu|uyku moduna geç|iyi geceler)\b/i.test(text)) { say("İyi geceler."); sleep(); return; }
-    if (/^(çık|holo moddan çık|kapat)\b/i.test(text)) { close(); return; }
-    const m = text.match(/(plan|not|kod|python|borsa|piyasa|altın|döviz)/i);
-    if (m && /(aç|göster|getir)/i.test(text)) { const id = /plan/i.test(m[1]) ? "plan" : /not/i.test(m[1]) ? "not" : /kod|python/i.test(m[1]) ? "py" : "pz"; focusPanel(panels.findIndex(p => p.id === id)); say("Açtım."); return; }
+    const low = text.toLocaleLowerCase("tr");
+    if (/^(çık|holo ?moddan çık)\b/.test(low)) { close(); return; }
+    const m = low.match(/(plan|not|defter|kod|python|borsa|piyasa|altın|döviz)/);
+    const pid = m ? (/plan/.test(m[1]) ? "plan" : /not|defter/.test(m[1]) ? "not" : /kod|python/.test(m[1]) ? "py" : "pz") : null;
+    if (/(kapat|gizle|kaldır)/.test(low) && (pid || /(hepsi|tümü|tüm|bütün|panel)/.test(low))) {
+      panels.forEach(p => { if (!pid || p.id === pid || /(hepsi|tümü|tüm|bütün)/.test(low)) p.el.hidden = true; }); talkThen("Kapattım."); return; }
+    if (pid && /(aç|göster|getir)/.test(low)) { focusPanel(panels.findIndex(p => p.id === pid)); talkThen("Açtım."); return; }
     wake(); $("hQ").textContent = "Sen: " + text; const A = $("hA"); A.style.display = "block"; A.textContent = "…"; setState("Düşünüyor…");
     try { await NOVA.send(text); } catch { }
-    A.textContent = NOVA.last() || "Şu an cevap veremedim."; setState("Uyanık");
+    A.textContent = NOVA.last() || "Şu an cevap veremedim."; setState("Uyanık"); setTimeout(afterSpeech, 600);
   }
   $("hF").addEventListener("submit", e => { e.preventDefault(); const v = $("hIn").value; $("hIn").value = ""; ask(v); });
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition; let rec = null;
+  let listening = false;
   function listen() {
     if (!SR) { $("hIn").focus(); return; }
+    if (listening || (speechSynthesis && speechSynthesis.speaking)) return;
     try { rec && rec.abort(); } catch { }
     rec = new SR(); rec.lang = "tr-TR"; rec.interimResults = true; let fin = "";
     rec.onresult = ev => { let it = ""; for (let i = ev.resultIndex; i < ev.results.length; i++) { const r = ev.results[i]; if (r.isFinal) fin += r[0].transcript; else it += r[0].transcript; } $("hQ").textContent = "🎤 " + (fin + it); };
-    rec.onstart = () => { $("hMic").classList.add("on"); setState("Dinliyorum…"); };
-    rec.onend = () => { $("hMic").classList.remove("on"); if (fin.trim()) ask(fin); else if (awake) setState("Uyanık"); };
+    rec.onstart = () => { listening = true; $("hMic").classList.add("on"); setState("Dinliyorum… 🎤"); $("hQ").textContent = "🎤 Dinliyorum, konuş…"; };
+    rec.onerror = ev => { if (ev.error === "not-allowed") $("hQ").textContent = "Mikrofon izni yok — adres çubuğundaki 🔒 simgesinden izin ver."; };
+    rec.onend = () => { listening = false; $("hMic").classList.remove("on"); if (fin.trim()) ask(fin); else if (awake && !root.hidden) { setState("Uyanık"); clearTimeout(listen.r); listen.r = setTimeout(listen, 400); } };
     try { rec.start(); } catch { }
   }
   $("hMic").onclick = () => { wake(); listen(); };
@@ -187,29 +196,38 @@
       if (!hand) {
         const V = await import("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs");
         const fs = await V.FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm");
-        hand = await V.HandLandmarker.createFromOptions(fs, { baseOptions: { modelAssetPath: "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task", delegate: "GPU" }, runningMode: "VIDEO", numHands: 1 });
+        hand = await V.HandLandmarker.createFromOptions(fs, { baseOptions: { modelAssetPath: "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task", delegate: "GPU" }, runningMode: "VIDEO", numHands: 1 }).catch(() =>
+          V.HandLandmarker.createFromOptions(fs, { baseOptions: { modelAssetPath: "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task", delegate: "CPU" }, runningMode: "VIDEO", numHands: 1 }));
       }
       camOn = true; $("hCamB").classList.add("on"); $("hCamB").textContent = "📷 El açık"; if (!awake) wake(); track();
     } catch (e) { camStop(); $("hQ").textContent = "Kamera ya da el takibi açılamadı: " + (e && e.name === "NotAllowedError" ? "kamera izni verilmedi" : "tarayıcı desteklemiyor"); }
   }
   function camStop() { camOn = false; cancelAnimationFrame(camRaf); if (vid.srcObject) vid.srcObject.getTracks().forEach(t => t.stop()); vid.srcObject = null; vid.hidden = true; cur.style.display = "none"; $("hCamB").classList.remove("on"); $("hCamB").textContent = "📷 El"; if (grabbed) grabbed.classList.remove("grab"); grabbed = null; }
-  let sx = 0, sy = 0, lastTs = -1;
+  let sx = 0, sy = 0, lastTs = -1, pinchOn = false, pinchAt = 0, pinchX = 0, pinchY = 0, seen = false;
   function track() {
     camRaf = requestAnimationFrame(track);
     if (!hand || vid.readyState < 2 || vid.currentTime === lastTs) return; lastTs = vid.currentTime;
     const r = hand.detectForVideo(vid, performance.now()); const lm = r.landmarks && r.landmarks[0];
-    if (!lm) { cur.style.display = "none"; if (grabbed) { grabbed.classList.remove("grab"); grabbed = null; } hist = []; return; }
-    const tip = lm[8], th = lm[4], x = (1 - tip.x) * innerWidth, y = tip.y * innerHeight;
-    sx += (x - sx) * .45; sy += (y - sy) * .45;
+    if (lm && !seen) { seen = true; setState("✋ El görüldü"); } if (!lm && seen) { seen = false; setState(awake ? "Uyanık" : "Uykuda"); }
+    if (!lm) { pinchOn = false; cur.style.display = "none"; if (grabbed) { grabbed.classList.remove("grab"); grabbed = null; } hist = []; return; }
+    // kameranın orta %70'lik alanı tüm ekrana yayılır (kenarlara kolay ulaşılsın)
+    const tip = lm[8], th = lm[4], mx = v => Math.max(0, Math.min(1, (v - .15) / .7)), x = (1 - mx(tip.x)) * innerWidth, y = mx(tip.y) * innerHeight;
+    sx += (x - sx) * .5; sy += (y - sy) * .5;
     cur.style.display = "block"; cur.style.left = sx + "px"; cur.style.top = sy + "px";
-    const span = Math.hypot(lm[5].x - lm[17].x, lm[5].y - lm[17].y) || .1, pinch = Math.hypot(tip.x - th.x, tip.y - th.y) / span < .45;
+    const span = Math.hypot(lm[5].x - lm[17].x, lm[5].y - lm[17].y) || .1, pd = Math.hypot(tip.x - th.x, tip.y - th.y) / span;
+    const wasPinch = pinchOn; pinchOn = pinchOn ? pd < .55 : pd < .32; const pinch = pinchOn;
+    if (pinch && !wasPinch) { pinchAt = performance.now(); pinchX = sx; pinchY = sy; }
+    if (!pinch && wasPinch && performance.now() - pinchAt < 450 && Math.hypot(sx - pinchX, sy - pinchY) < 40) {   // kısa kıstır-bırak = tıkla
+      const t = document.elementFromPoint(sx, sy); const b = t && t.closest("button, [data-go], .hcl, textarea, input");
+      if (b) { b.click(); if (b.focus) b.focus(); } else if (Math.hypot(sx - innerWidth / 2, sy - innerHeight * .42) < Math.min(innerWidth, innerHeight) * .25) { awake ? listen() : wake(); }
+    }
     cur.classList.toggle("pinch", pinch);
-    if (pinch && !grabbed) { const el = document.elementsFromPoint(sx, sy).find(e => e.classList && e.classList.contains("hp")); if (el) { grabbed = el; el.classList.add("grab"); el._dx = sx - el.offsetLeft; el._dy = sy - el.offsetTop; focusPanel(panels.findIndex(p => p.el === el)); } }
+    if (pinch && !grabbed && performance.now() - pinchAt > 250) { const el = document.elementsFromPoint(sx, sy).find(e => e.classList && e.classList.contains("hp")); if (el) { grabbed = el; el.classList.add("grab"); el._dx = sx - el.offsetLeft; el._dy = sy - el.offsetTop; focusPanel(panels.findIndex(p => p.el === el)); } }
     else if (pinch && grabbed) moveTo(grabbed, sx - grabbed._dx, sy - grabbed._dy);
     else if (!pinch && grabbed) { grabbed.classList.remove("grab"); grabbed = null; }
     // hızlı yatay hareket = panel değiştir
-    const now = performance.now(); const wx = (1 - lm[0].x) * innerWidth; hist.push([now, wx]); hist = hist.filter(h => now - h[0] < 260);
-    if (!grabbed && hist.length > 3 && now - lastSwipe > 700) { const dx = hist[hist.length - 1][1] - hist[0][1]; if (Math.abs(dx) > innerWidth * .28) { lastSwipe = now; hist = []; focusPanel(focusI + (dx > 0 ? 1 : -1)); } }
+    const now = performance.now(); const wx = (1 - lm[0].x) * innerWidth; hist.push([now, wx]); hist = hist.filter(h => now - h[0] < 350);
+    if (!grabbed && !pinch && hist.length > 3 && now - lastSwipe > 800) { const dx = hist[hist.length - 1][1] - hist[0][1]; if (Math.abs(dx) > innerWidth * .2) { lastSwipe = now; hist = []; focusPanel(focusI + (dx > 0 ? 1 : -1)); } }
   }
   $("hCamB").onclick = camStart;
   $("hPan").onclick = () => { const anyOpen = panels.some(p => !p.el.hidden); panels.forEach(p => p.el.hidden = anyOpen); $("hPan").classList.toggle("on", !anyOpen); if (!anyOpen) { place(); renderPlan(); renderMarket(); } };
