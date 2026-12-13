@@ -79,6 +79,15 @@ export default {
     if (url.pathname.startsWith("/api/reklam/")) {
       try { return await adRoutes(request, env, url); } catch (err) { return json({ error: "sunucu", detay: String(err && err.message || err).slice(0, 300) }, 500); }
     }
+    if (url.pathname === "/api/piyasa") {   // Holo masa paneli: kısa canlı piyasa özeti
+      try {
+        const d = await yahooSpark(["XU100.IS", "GC=F", "USDTRY=X", "EURTRY=X", "BTC-USD"]);
+        const usd = d["USDTRY=X"] && d["USDTRY=X"].regularMarketPrice;
+        const it = (ad, m, f = 1, birim = "") => m ? { ad, deger: m.regularMarketPrice * f, degisim: pct(m), birim, saat: m.regularMarketTime } : null;
+        const liste = [it("BIST 100", d["XU100.IS"], 1, "puan"), it("Gram altın", d["GC=F"], usd ? usd / 31.1035 : 0, "TL"), it("Dolar", d["USDTRY=X"], 1, "TL"), it("Euro", d["EURTRY=X"], 1, "TL"), it("Bitcoin", d["BTC-USD"], 1, "$")].filter(x => x && x.deger);
+        return json({ liste, kaynak: "Yahoo Finance" }, 200, { "cache-control": "public, max-age=60" });
+      } catch { return json({ error: "veri_yok" }, 503); }
+    }
     if (url.pathname === "/api/reklam") {
       try { return await adCreate(request, env, url); } catch (err) { return json({ error: "sunucu", detay: String(err && err.message || err).slice(0, 200) }, 500); }
     }

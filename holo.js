@@ -1,0 +1,227 @@
+// NOVA HOLO MOD — alkışla uyanır, sesle konuşur, holo masa panelleri, kamerayla el takibi.
+// Tamamen tarayıcıda çalışır; kamera ve mikrofon görüntüsü hiçbir yere gönderilmez.
+(() => {
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const btn = $("holoNav"); if (!btn) return;
+
+  const css = `
+#holoMode{position:fixed;inset:0;z-index:9000;background:radial-gradient(circle at 50% 42%,#0c2448 0,#050a16 55%,#02040a 100%);color:#e9f1ff;font:15px/1.45 Manrope,system-ui,sans-serif;overflow:hidden;user-select:none;touch-action:none}
+#holoMode[hidden]{display:none}
+#hTop{position:absolute;left:0;right:0;top:0;display:flex;align-items:center;gap:10px;padding:14px 18px;z-index:5}
+#hTop b{font:700 20px Sora,sans-serif;letter-spacing:.5px}#hTop .st{color:#8ea3c4}#hTop .sp{flex:1}
+#hTop button,.hp button{font:inherit;font-weight:700;border:1px solid #1f3d6b;background:#0a1830cc;color:#e9f1ff;border-radius:999px;padding:7px 13px;cursor:pointer}
+#hTop button.on{border-color:#43d9ff;box-shadow:0 0 14px #43d9ff66}
+#hClock{font:700 22px Sora,sans-serif;color:#c9f4ff}
+#hCv{position:absolute;inset:0;width:100%;height:100%}
+#hSay{position:absolute;left:50%;bottom:26px;transform:translateX(-50%);width:min(760px,92vw);text-align:center;z-index:4}
+#hSay .q{color:#8ea3c4;font-size:14px;min-height:1.4em}#hSay .a{margin-top:6px;font-size:17px;max-height:26vh;overflow:auto;background:#050c1ccc;border:1px solid #1b2c4a;border-radius:16px;padding:10px 14px;display:none;text-align:left;white-space:pre-wrap;user-select:text}
+#hSay form{display:flex;gap:8px;margin-top:8px}#hSay input{flex:1;font:inherit;background:#0a1426;border:1px solid #1b2c4a;color:#e9f1ff;border-radius:999px;padding:9px 14px}
+.hp{position:absolute;width:300px;background:linear-gradient(180deg,#0d2346e6,#081428e6);border:1px solid #2a5d93;border-radius:18px;box-shadow:0 0 26px #43d9ff33,inset 0 0 30px #43d9ff10;z-index:3;transition:box-shadow .2s,border-color .2s,transform .2s}
+.hp.focus{border-color:#43d9ff;box-shadow:0 0 40px #43d9ff88;transform:scale(1.03)}
+.hp.grab{border-color:#ffd27a;box-shadow:0 0 40px #ffd27a77}
+.hp h3{margin:0;padding:10px 14px;font:700 14px Sora,sans-serif;color:#9fe9ff;cursor:grab;border-bottom:1px solid #1b3a66;display:flex;justify-content:space-between}
+.hp .bd{padding:10px 14px;font-size:13.5px;max-height:260px;overflow:auto}
+.hp .row{display:flex;justify-content:space-between;gap:8px;padding:4px 0;border-bottom:1px dashed #1b3a66}.hp .row:last-child{border:0}
+.hp .up{color:#3ddc84}.hp .dn{color:#ff7a8a}.hp .mu{color:#8ea3c4}
+.hp textarea{width:100%;box-sizing:border-box;background:#06101f;color:#c9f4ff;border:1px solid #1b2c4a;border-radius:10px;font:13px/1.4 ui-monospace,Consolas,monospace;padding:8px;resize:vertical;user-select:text}
+.hp pre{margin:6px 0 0;background:#030912;border-radius:10px;padding:8px;font:12.5px ui-monospace,Consolas,monospace;white-space:pre-wrap;max-height:110px;overflow:auto;color:#8ff0c8}
+#hCam{position:absolute;right:16px;bottom:16px;width:200px;height:150px;border-radius:14px;border:1px solid #2a5d93;object-fit:cover;transform:scaleX(-1);z-index:4;opacity:.85}
+#hCam[hidden]{display:none}
+#hCur{position:absolute;width:26px;height:26px;margin:-13px 0 0 -13px;border-radius:50%;border:3px solid #43d9ff;box-shadow:0 0 18px #43d9ff;z-index:8;pointer-events:none;display:none}
+#hCur.pinch{background:#ffd27a;border-color:#ffd27a;transform:scale(.7)}
+#hHelp{position:absolute;left:16px;bottom:16px;max-width:250px;font-size:12.5px;color:#8ea3c4;z-index:4}
+@media(max-width:760px){.hp{width:250px}#hCam{width:120px;height:90px}#hHelp{display:none}}`;
+  const st = document.createElement("style"); st.textContent = css; document.head.appendChild(st);
+
+  const root = document.createElement("div"); root.id = "holoMode"; root.hidden = true;
+  root.innerHTML = `<canvas id="hCv"></canvas>
+  <div id="hTop"><b>NOVA</b><span class="st" id="hState">Uykuda</span><span class="sp"></span><span id="hClock"></span>
+    <button id="hClap" type="button" title="Mikrofonla alkışı dinle">👏 Alkış</button><button id="hCamB" type="button" title="Kamerayla el kontrolü">📷 El</button><button id="hMic" type="button">🎤 Konuş</button><button id="hX" type="button">✕ Çık</button></div>
+  <div id="hSay"><div class="q" id="hQ">💤 Uyku modu · alkışla ya da küreye dokun, uyansın</div><div class="a" id="hA"></div>
+    <form id="hF"><input id="hIn" placeholder="NOVA'ya yaz ya da 🎤 ile söyle…" autocomplete="off"><button type="submit">➤</button></form></div>
+  <video id="hCam" playsinline muted hidden></video><div id="hCur"></div>
+  <div id="hHelp">🖐️ <b>El kontrolü:</b> işaret parmağın imleç olur · başparmak + işaret parmağını <b>sıkıştır</b> = paneli tut/taşı · eli hızlıca <b>sağa-sola çek</b> = panel değiştir · fareyle de sürükleyebilirsin.</div>`;
+  document.body.appendChild(root);
+
+  // ---------- paneller ----------
+  const panels = [
+    { id: "plan", t: "📚 Çalışma planı", x: .04, y: .12 },
+    { id: "py", t: "💻 Online Python", x: .04, y: .52 },
+    { id: "pz", t: "📈 Borsa · altın · döviz", x: .74, y: .12 },
+    { id: "not", t: "📒 Not defteri", x: .74, y: .52 },
+  ];
+  for (const p of panels) {
+    const el = document.createElement("section"); el.className = "hp"; el.dataset.id = p.id;
+    el.innerHTML = `<h3>${p.t}<span class="mu">⠿</span></h3><div class="bd"></div>`; root.appendChild(el); p.el = el; p.bd = el.querySelector(".bd");
+  }
+  const place = () => { const W = innerWidth, H = innerHeight; for (const p of panels) if (!p.moved) { p.el.style.left = Math.min(W - p.el.offsetWidth - 8, p.x * W) + "px"; p.el.style.top = Math.min(H - 200, p.y * H + 40) + "px"; } };
+  addEventListener("resize", () => { if (!root.hidden) place(); });
+
+  // plan
+  function renderPlan() {
+    const P = panels[0].bd; let d = null;
+    try { const { plans, planCur } = NOVA.plans(); const p = plans.find(x => x.id === planCur) || plans[0]; d = p; } catch { }
+    if (!d) { P.innerHTML = `<div class="mu">Henüz planın yok.</div><button type="button" data-go="plan">Plan oluştur</button>`; return; }
+    const today = new Date(); today.setMinutes(today.getMinutes() - today.getTimezoneOffset()); const iso = today.toISOString().slice(0, 10);
+    const days = d.plan.gunler; let i = days.findIndex(g => g.tarih === iso); if (i < 0) i = 0;
+    const rows = days.slice(i, i + 5).map(g => `<div class="row"><b>${esc(new Date(g.tarih + "T12:00").toLocaleDateString("tr-TR", { weekday: "short" }))}</b><span>${g.gorevler.slice(0, 2).map(t => esc(t.ders + " · " + (t.konu || "")) + ` <span class="mu">${t.soru ? t.soru + " soru · " : ""}${t.dakika} dk</span>`).join("<br>")}</span></div>`).join("");
+    P.innerHTML = `<div class="mu" style="margin-bottom:4px">${esc(d.plan.baslik)}</div>${rows}<button type="button" data-go="plan" style="margin-top:6px">Planı aç</button>`;
+  }
+  // python
+  panels[1].bd.innerHTML = `<textarea id="hPy" rows="4" spellcheck="false">for ders in ["Mat", "Fizik"]:\n    print(ders)</textarea><button type="button" id="hRun">▶ Çalıştır</button> <button type="button" data-go="kod">Kod alanı</button><pre id="hOut">Çıktı burada görünecek</pre>`;
+  let pyW = null;
+  const PY = "https://cdn.jsdelivr.net/pyodide/v0.27.7/full/";
+  function runPy() {
+    const out = $("hOut"); out.textContent = pyW ? "Çalışıyor…" : "Python yükleniyor (ilk sefer ~10 sn)…";
+    if (!pyW) {
+      const src = `importScripts("${PY}pyodide.js");const r=loadPyodide({indexURL:"${PY}"});onmessage=async e=>{const py=await r;let o="";py.setStdout({batched:s=>o+=s+"\\n"});py.setStderr({batched:s=>o+=s+"\\n"});try{await py.runPythonAsync(e.data);postMessage(o||"(çıktı yok)")}catch(x){postMessage(o+String(x.message||x).split("\\n").slice(-3).join("\\n"))}}`;
+      pyW = new Worker(URL.createObjectURL(new Blob([src], { type: "text/javascript" })));
+    }
+    pyW.onmessage = e => { out.textContent = e.data; };
+    pyW.postMessage($("hPy").value);
+  }
+  panels[1].bd.addEventListener("click", e => { if (e.target.id === "hRun") runPy(); });
+  // piyasa
+  async function renderMarket() {
+    const B = panels[2].bd; if (!B.innerHTML) B.innerHTML = `<div class="mu">Yükleniyor…</div>`;
+    try {
+      const d = await (await fetch("/api/piyasa", { cache: "no-store" })).json();
+      const f = (v, u) => v.toLocaleString("tr-TR", { maximumFractionDigits: u === "puan" || u === "$" ? 0 : 2 }) + " " + u;
+      B.innerHTML = d.liste.map(x => `<div class="row"><b>${esc(x.ad)}</b><span>${f(x.deger, x.birim)} ${x.degisim == null ? "" : `<span class="${x.degisim >= 0 ? "up" : "dn"}">${x.degisim >= 0 ? "▲" : "▼"}${Math.abs(x.degisim).toFixed(2)}%</span>`}</span></div>`).join("") + `<div class="mu" style="margin-top:6px">Kaynak: ${esc(d.kaynak)} · ${new Date().toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" })} · BIST ~15 dk gecikmeli</div>`;
+    } catch { B.innerHTML = `<div class="mu">Veri şu an alınamadı.</div>`; }
+  }
+  // not
+  panels[3].bd.innerHTML = `<textarea id="hNote" rows="6" placeholder="Hızlı not… (bu tarayıcıda saklanır)"></textarea><button type="button" data-go="not">Defteri aç</button>`;
+  try { $("hNote").value = localStorage.getItem("nova.holo.not") || ""; } catch { }
+  $("hNote").addEventListener("input", e => { try { localStorage.setItem("nova.holo.not", e.target.value); } catch { } });
+  root.addEventListener("click", e => { const g = e.target.closest("[data-go]"); if (g) { close(); NOVA.view(g.dataset.go); } });
+
+  // ---------- sürükleme (fare / dokunma) ----------
+  let drag = null;
+  root.addEventListener("pointerdown", e => { const h = e.target.closest(".hp h3"); if (!h) return; const el = h.parentElement; drag = { el, dx: e.clientX - el.offsetLeft, dy: e.clientY - el.offsetTop }; el.classList.add("grab"); h.setPointerCapture(e.pointerId); });
+  root.addEventListener("pointermove", e => { if (!drag) return; moveTo(drag.el, e.clientX - drag.dx, e.clientY - drag.dy); });
+  root.addEventListener("pointerup", () => { if (drag) drag.el.classList.remove("grab"); drag = null; });
+  function moveTo(el, x, y) { el.style.left = Math.max(0, Math.min(innerWidth - 60, x)) + "px"; el.style.top = Math.max(50, Math.min(innerHeight - 50, y)) + "px"; const p = panels.find(p => p.el === el); if (p) p.moved = true; }
+
+  // ---------- küre ----------
+  const cv = $("hCv"), cx = cv.getContext("2d"); let W = 0, H = 0, awake = false, talk = 0, raf = 0, t0 = performance.now();
+  const PTS = []; { const N = 700, ga = Math.PI * (3 - Math.sqrt(5)); for (let i = 0; i < N; i++) { const y = 1 - 2 * (i + .5) / N, r = Math.sqrt(1 - y * y); PTS.push([Math.cos(ga * i) * r, y, Math.sin(ga * i) * r]); } }
+  function size() { const d = Math.min(2, devicePixelRatio || 1); W = innerWidth; H = innerHeight; cv.width = W * d; cv.height = H * d; cx.setTransform(d, 0, 0, d, 0, 0); }
+  function frame(now) {
+    raf = requestAnimationFrame(frame); const t = (now - t0) / 1000;
+    const speaking = speechSynthesis && speechSynthesis.speaking; talk += ((speaking ? .6 + .4 * Math.abs(Math.sin(t * 9)) : 0) - talk) * .2;
+    cx.clearRect(0, 0, W, H);
+    const X = W / 2, Y = H * .42, R = Math.min(W, H) * (awake ? .2 : .16) * (1 + talk * .06), br = awake ? 1 : .35 + .1 * Math.sin(t * 1.2);
+    const g = cx.createRadialGradient(X, Y, R * .1, X, Y, R * 2); g.addColorStop(0, `rgba(67,217,255,${.35 * br + talk * .25})`); g.addColorStop(1, "rgba(26,125,255,0)");
+    cx.fillStyle = g; cx.beginPath(); cx.arc(X, Y, R * 2, 0, 7); cx.fill();
+    const ry = t * (awake ? .5 : .15), rx = .35;
+    for (const [a, b, c] of PTS) { let x = a * Math.cos(ry) + c * Math.sin(ry), z = -a * Math.sin(ry) + c * Math.cos(ry), y = b * Math.cos(rx) - z * Math.sin(rx); z = b * Math.sin(rx) + z * Math.cos(rx); const d = (z + 1) / 2; cx.globalAlpha = (.15 + d * .85) * br; cx.fillStyle = d > .6 ? "#d6f7ff" : "#43d9ff"; cx.beginPath(); cx.arc(X + x * R, Y + y * R, (1 + d * 2.4) * R / 220, 0, 7); cx.fill(); }
+    cx.globalAlpha = .5 * br; cx.strokeStyle = "#43d9ff"; cx.lineWidth = 1.6;
+    for (const k of [.3, -.25]) { cx.save(); cx.translate(X, Y); cx.rotate(k + Math.sin(t * .4) * .05); cx.beginPath(); cx.ellipse(0, 0, R * 1.6, R * .44, 0, 0, 7); cx.stroke(); cx.restore(); }
+    cx.globalAlpha = 1;
+  }
+  cv.addEventListener("click", e => { if (Math.hypot(e.clientX - W / 2, e.clientY - H * .42) < Math.min(W, H) * .25) awake ? listen() : wake(); });
+
+  // ---------- uyku / uyanma / konuşma ----------
+  const setState = s => { $("hState").textContent = s; };
+  function say(text) { try { if (!speechSynthesis) return; const u = new SpeechSynthesisUtterance(text); u.lang = "tr-TR"; const v = speechSynthesis.getVoices().find(v => /^tr/i.test(v.lang)); if (v) u.voice = v; speechSynthesis.speak(u); } catch { } }
+  function wake() { if (awake) return; awake = true; setState("Uyanık"); $("hQ").textContent = "Efendim? Sor, dinliyorum."; say("Efendim?"); renderPlan(); renderMarket(); setTimeout(listen, 900); }
+  function sleep() { awake = false; setState("Uykuda"); $("hQ").textContent = "💤 Uyku modu · alkışla ya da küreye dokun, uyansın"; try { speechSynthesis.cancel(); } catch { } }
+  async function ask(text) {
+    text = String(text || "").trim(); if (!text) return;
+    if (/^(uyu|uyku moduna geç|iyi geceler)\b/i.test(text)) { say("İyi geceler."); sleep(); return; }
+    if (/^(çık|holo moddan çık|kapat)\b/i.test(text)) { close(); return; }
+    const m = text.match(/(plan|not|kod|python|borsa|piyasa|altın|döviz)/i);
+    if (m && /(aç|göster|getir)/i.test(text)) { const id = /plan/i.test(m[1]) ? "plan" : /not/i.test(m[1]) ? "not" : /kod|python/i.test(m[1]) ? "py" : "pz"; focusPanel(panels.findIndex(p => p.id === id)); say("Açtım."); return; }
+    wake(); $("hQ").textContent = "Sen: " + text; const A = $("hA"); A.style.display = "block"; A.textContent = "…"; setState("Düşünüyor…");
+    try { await NOVA.send(text); } catch { }
+    A.textContent = NOVA.last() || "Şu an cevap veremedim."; setState("Uyanık");
+  }
+  $("hF").addEventListener("submit", e => { e.preventDefault(); const v = $("hIn").value; $("hIn").value = ""; ask(v); });
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition; let rec = null;
+  function listen() {
+    if (!SR) { $("hIn").focus(); return; }
+    try { rec && rec.abort(); } catch { }
+    rec = new SR(); rec.lang = "tr-TR"; rec.interimResults = true; let fin = "";
+    rec.onresult = ev => { let it = ""; for (let i = ev.resultIndex; i < ev.results.length; i++) { const r = ev.results[i]; if (r.isFinal) fin += r[0].transcript; else it += r[0].transcript; } $("hQ").textContent = "🎤 " + (fin + it); };
+    rec.onstart = () => { $("hMic").classList.add("on"); setState("Dinliyorum…"); };
+    rec.onend = () => { $("hMic").classList.remove("on"); if (fin.trim()) ask(fin); else if (awake) setState("Uyanık"); };
+    try { rec.start(); } catch { }
+  }
+  $("hMic").onclick = () => { wake(); listen(); };
+
+  // ---------- alkış algılama (mikrofon) ----------
+  let clapStream = null, clapRaf = 0;
+  async function clapOn() {
+    if (clapStream) { clapOff(); return; }
+    try {
+      clapStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+      const ac = new AudioContext(), an = ac.createAnalyser(); an.fftSize = 1024; ac.createMediaStreamSource(clapStream).connect(an);
+      const buf = new Float32Array(an.fftSize); let floor = .01, last = 0, claps = [];
+      const loop = () => {
+        clapRaf = requestAnimationFrame(loop); an.getFloatTimeDomainData(buf);
+        let pk = 0, sum = 0; for (const v of buf) { const a = Math.abs(v); if (a > pk) pk = a; sum += v * v; } const rms = Math.sqrt(sum / buf.length);
+        const now = performance.now();
+        if (pk > .35 && pk > floor * 8 && rms / pk < .35 && now - last > 120 && !(speechSynthesis && speechSynthesis.speaking)) { last = now; claps = claps.filter(c => now - c < 900); claps.push(now); if (!awake) wake(); }
+        floor = floor * .98 + rms * .02;
+      };
+      loop(); clapStream._ac = ac; $("hClap").classList.add("on"); $("hClap").textContent = "👏 Dinliyor";
+    } catch { $("hQ").textContent = "Mikrofon izni verilmedi — küreye dokunarak uyandırabilirsin."; }
+  }
+  function clapOff() { cancelAnimationFrame(clapRaf); if (clapStream) { clapStream.getTracks().forEach(t => t.stop()); try { clapStream._ac.close(); } catch { } } clapStream = null; $("hClap").classList.remove("on"); $("hClap").textContent = "👏 Alkış"; }
+  $("hClap").onclick = clapOn;
+
+  // ---------- el takibi (MediaPipe, tarayıcıda) ----------
+  let hand = null, camOn = false, camRaf = 0, focusI = -1, grabbed = null, hist = [], lastSwipe = 0;
+  const cur = $("hCur"), vid = $("hCam");
+  function focusPanel(i) { focusI = (i + panels.length) % panels.length; panels.forEach((p, j) => p.el.classList.toggle("focus", j === focusI)); if (panels[focusI].id === "pz") renderMarket(); if (panels[focusI].id === "plan") renderPlan(); }
+  async function camStart() {
+    if (camOn) { camStop(); return; }
+    $("hCamB").textContent = "📷 Açılıyor…";
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480, facingMode: "user" } });
+      vid.srcObject = stream; vid.hidden = false; await vid.play();
+      if (!hand) {
+        const V = await import("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs");
+        const fs = await V.FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm");
+        hand = await V.HandLandmarker.createFromOptions(fs, { baseOptions: { modelAssetPath: "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task", delegate: "GPU" }, runningMode: "VIDEO", numHands: 1 });
+      }
+      camOn = true; $("hCamB").classList.add("on"); $("hCamB").textContent = "📷 El açık"; if (!awake) wake(); track();
+    } catch (e) { camStop(); $("hQ").textContent = "Kamera ya da el takibi açılamadı: " + (e && e.name === "NotAllowedError" ? "kamera izni verilmedi" : "tarayıcı desteklemiyor"); }
+  }
+  function camStop() { camOn = false; cancelAnimationFrame(camRaf); if (vid.srcObject) vid.srcObject.getTracks().forEach(t => t.stop()); vid.srcObject = null; vid.hidden = true; cur.style.display = "none"; $("hCamB").classList.remove("on"); $("hCamB").textContent = "📷 El"; if (grabbed) grabbed.classList.remove("grab"); grabbed = null; }
+  let sx = 0, sy = 0, lastTs = -1;
+  function track() {
+    camRaf = requestAnimationFrame(track);
+    if (!hand || vid.readyState < 2 || vid.currentTime === lastTs) return; lastTs = vid.currentTime;
+    const r = hand.detectForVideo(vid, performance.now()); const lm = r.landmarks && r.landmarks[0];
+    if (!lm) { cur.style.display = "none"; if (grabbed) { grabbed.classList.remove("grab"); grabbed = null; } hist = []; return; }
+    const tip = lm[8], th = lm[4], x = (1 - tip.x) * innerWidth, y = tip.y * innerHeight;
+    sx += (x - sx) * .45; sy += (y - sy) * .45;
+    cur.style.display = "block"; cur.style.left = sx + "px"; cur.style.top = sy + "px";
+    const span = Math.hypot(lm[5].x - lm[17].x, lm[5].y - lm[17].y) || .1, pinch = Math.hypot(tip.x - th.x, tip.y - th.y) / span < .45;
+    cur.classList.toggle("pinch", pinch);
+    if (pinch && !grabbed) { const el = document.elementsFromPoint(sx, sy).find(e => e.classList && e.classList.contains("hp")); if (el) { grabbed = el; el.classList.add("grab"); el._dx = sx - el.offsetLeft; el._dy = sy - el.offsetTop; focusPanel(panels.findIndex(p => p.el === el)); } }
+    else if (pinch && grabbed) moveTo(grabbed, sx - grabbed._dx, sy - grabbed._dy);
+    else if (!pinch && grabbed) { grabbed.classList.remove("grab"); grabbed = null; }
+    // hızlı yatay hareket = panel değiştir
+    const now = performance.now(); const wx = (1 - lm[0].x) * innerWidth; hist.push([now, wx]); hist = hist.filter(h => now - h[0] < 260);
+    if (!grabbed && hist.length > 3 && now - lastSwipe > 700) { const dx = hist[hist.length - 1][1] - hist[0][1]; if (Math.abs(dx) > innerWidth * .28) { lastSwipe = now; hist = []; focusPanel(focusI + (dx > 0 ? 1 : -1)); } }
+  }
+  $("hCamB").onclick = camStart;
+
+  // ---------- aç / kapat ----------
+  let clockT = 0, mkT = 0;
+  function open() {
+    root.hidden = false; size(); place(); if (!raf) raf = requestAnimationFrame(frame); renderPlan();
+    const tick = () => { $("hClock").textContent = new Date().toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" }); }; tick(); clockT = setInterval(tick, 10000);
+    mkT = setInterval(() => { if (awake) renderMarket(); }, 60000);
+    if (location.hash !== "#holo") history.replaceState(null, "", "#holo");
+  }
+  function close() { root.hidden = true; cancelAnimationFrame(raf); raf = 0; clearInterval(clockT); clearInterval(mkT); camStop(); clapOff(); try { rec && rec.abort(); } catch { } sleep(); if (location.hash === "#holo") history.replaceState(null, "", location.pathname); }
+  addEventListener("resize", () => { if (!root.hidden) size(); });
+  btn.onclick = open; $("hX").onclick = close;
+  addEventListener("keydown", e => { if (e.key === "Escape" && !root.hidden) close(); });
+  if (location.hash === "#holo") open();
+})();

@@ -452,6 +452,7 @@ dialog::backdrop{background:#000a}
       <button class="btn" id="planNav" type="button">📚 Çalışma Planı</button>
       <button class="btn" id="noteNav" type="button">📒 Not Defteri</button>
       <button class="btn" id="codeNav" type="button">💻 Kod Alanı</button>
+      <button class="btn" id="holoNav" type="button">🖐️ Holo Mod</button>
     </div>
     <div class="label">Sohbetler</div>
     <input class="search" id="chatSearch" type="search" placeholder="Sohbetlerde ara…" aria-label="Sohbetlerde ara">
@@ -1001,6 +1002,8 @@ function rewind(i, regenerate){
   current.messages=current.messages.slice(0,u); saveChats(); openChat(current);
   if(regenerate) send(text); else { input.value=text; autosize(); syncSend(); input.focus(); }
 }
+window.NOVA={ send:t=>send(t), stop:()=>stopSpeech(), view:v=>showView(v), plans:()=>({plans,planCur}),
+  last:()=>{ const m=current&&current.messages; for(let i=(m||[]).length-1;i>=0;i--) if(m[i].role==="assistant") return m[i].content; return ""; }, busy:()=>busy };
 async function send(text){ lastUserText=String(text||"");
   text=String(text||"").trim().slice(0,4000); if(!text) return;
   cancelActive(); stopSpeech();
@@ -2358,5 +2361,6 @@ if(wide()) input.focus();
 }
 </script>
 <script src="/nabiz.js" defer></script>
+<script src="/holo.js" defer></script>
 </body>
 </html>
