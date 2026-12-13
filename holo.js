@@ -150,10 +150,19 @@
   // ---------- SÜREKLİ DİNLEME: Holo Mod açıkken mikrofon hep açık; sen konuşunca NOVA susar ve seni dinler ----------
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition; let rec = null, recOn = false, noMic = false, buf = "", doneT = 0;
   const words = t => t.toLocaleLowerCase("tr").replace(/[^\p{L}\p{N} ]/gu, " ").split(/\s+/).filter(w => w.length > 2);
-  function isEcho(heard) {   // NOVA'nın kendi sesi hoparlörden mikrofona geldiyse onu kullanıcı sanma
+  // NOVA'nın söylediği her cümleyi kaydet: mikrofona geri gelen kendi sesini kullanıcı sanmasın (döngü olmasın)
+  const spokenLog = []; let lastSpeakAt = 0;
+  if (window.speechSynthesis && !speechSynthesis._novaWrap) {
+    const orig = speechSynthesis.speak.bind(speechSynthesis);
+    speechSynthesis.speak = u => { spokenLog.push([performance.now(), String(u.text || "")]); if (spokenLog.length > 60) spokenLog.shift(); return orig(u); };
+    speechSynthesis._novaWrap = true;
+  }
+  setInterval(() => { if (speechSynthesis && (speechSynthesis.speaking || speechSynthesis.pending)) lastSpeakAt = performance.now(); }, 100);
+  function isEcho(heard, strict) {
     const h = words(heard); if (!h.length) return true;
-    const sp = new Set(words(lastSpoken + " " + (NOVA.last() || "")));
-    return h.filter(w => sp.has(w)).length / h.length >= .6;
+    const now = performance.now();
+    const sp = new Set(words(spokenLog.filter(x => now - x[0] < 120000).map(x => x[1]).join(" ") + " " + lastSpoken + " " + (NOVA.last() || "")));
+    return h.filter(w => sp.has(w)).length / h.length >= (strict ? .34 : .5);
   }
   function stopTalking() { try { NOVA.stop(); } catch { } try { speechSynthesis.cancel(); } catch { } }
   function startRec() {
@@ -164,12 +173,13 @@
       let fin = "", it = "";
       for (let i = ev.resultIndex; i < ev.results.length; i++) { const r = ev.results[i]; if (r.isFinal) fin += r[0].transcript; else it += r[0].transcript; }
       const heard = (fin + " " + it).trim(); if (!heard) return; lastHeard = performance.now();
-      const talking = speechSynthesis && speechSynthesis.speaking;
-      if (talking) { if (isEcho(heard) || words(heard).length < 2) return; stopTalking(); }   // sen konuşmaya başladın → NOVA susar
+      const talking = (speechSynthesis && speechSynthesis.speaking) || performance.now() - lastSpeakAt < 1500;
+      if (talking) { if (isEcho(heard, true) || words(heard).length < 3) return; stopTalking(); }   // gerçekten sen konuşuyorsan → NOVA susar
+      else if (isEcho(heard)) return;
       if (awake) { setState("Seni dinliyorum…"); $("hQ").textContent = "🎤 " + (buf + fin + " " + it).trim(); }
       clearTimeout(doneT);
       if (fin.trim()) buf += fin.trim() + " ";
-      doneT = setTimeout(() => { const t = buf.trim(); buf = ""; if (t) handle(t); }, fin.trim() ? 800 : 1600);   // kısa bir sessizlik = cümle bitti
+      doneT = setTimeout(() => { const t = buf.trim(); buf = ""; if (t && !isEcho(t)) handle(t); }, fin.trim() ? 800 : 1600);   // kısa bir sessizlik = cümle bitti
     };
     rec.onerror = ev => { if (ev.error === "not-allowed" || ev.error === "service-not-allowed") { noMic = true; $("hQ").textContent = "Mikrofon izni yok — adres çubuğundaki 🔒 simgesinden mikrofona izin ver, sonra 🎤 düğmesine bas."; } };
     rec.onend = () => { recOn = false; $("hMic").classList.remove("on"); $("hMic").textContent = "🎤 Konuş"; if (!root.hidden && !noMic) setTimeout(startRec, 200); };   // Chrome arada kapatır; hemen yeniden aç
