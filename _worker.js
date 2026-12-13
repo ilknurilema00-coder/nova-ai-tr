@@ -1667,6 +1667,13 @@ async function adminStats(request, env) {
     q(`SELECT COUNT(*) AS toplam, COALESCE(SUM(k >= 2 OR d0 < ?),0) AS donen, COALESCE(SUM(d0 < ?),0) AS eski
        FROM (SELECT vs.vid, COUNT(*) AS k, (SELECT MIN(day) FROM visits o WHERE o.vid = vs.vid) AS d0
              FROM visits vs JOIN presence p ON p.vid = vs.vid WHERE vs.day >= ? AND ${P} GROUP BY vs.vid)`, day30, day30, day30, ...admins),
+    // 18: SON ZİYARETÇİLER tek tek: kim, nereden, yeni mi geri dönen mi, kaç farklı gün geldi
+    q(`SELECT substr(p.vid, 1, 4) AS kod, u.display, u.login, p.city, p.region, p.country, p.page, p.last,
+              (SELECT MIN(day) FROM visits o WHERE o.vid = p.vid) AS ilkgun,
+              (SELECT COUNT(*) FROM visits o WHERE o.vid = p.vid) AS gun
+       FROM presence p LEFT JOIN users u ON u.id = p.user_id
+       WHERE p.last > ? AND ${P.replace(/\buser_id\b/g, "p.user_id").replace("admin = 0", "p.admin = 0")}
+       ORDER BY p.last DESC LIMIT 40`, d7, ...admins),
   ]);
   const one = i => (res[i].results || [])[0] || {};
   const all = i => res[i].results || [];
@@ -1687,6 +1694,7 @@ async function adminStats(request, env) {
       sadikUyeler: all(11),
     },
     konum: { simdi: all(13), bugun: all(14), haftaUlke: all(15), haftaSehir: all(16) },
+    sonZiyaretciler: all(18).map(r => ({ ...r, durum: r.gun >= 2 ? "donen" : "yeni" })),
     haftaDonen: { toplam: one(17).toplam || 0, donen: one(17).donen || 0, eski: one(17).eski || 0 },
   });
 }

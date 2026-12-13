@@ -171,6 +171,14 @@ code{background:var(--panel2);padding:2px 6px;border-radius:6px}
       <div class="note">ℹ️ Konum, bağlantının IP adresinden yaklaşık olarak bulunur; kimsenin GPS konumu alınmaz. Mobil internette operatör trafiği büyük şehirlerden (çoğunlukla İstanbul, Ankara, İzmir) geçirdiği için başka şehirdeki biri İstanbul görünebilir. VPN kullananlar başka ülkede görünür.</div>
     </section>
 
+    <div class="card" style="margin-bottom:12px">
+      <h2>👣 Son ziyaretçiler <small style="color:var(--mute);font-weight:500;font-size:13px">— her kişi nereden geldi, yeni mi geri dönen mi (son 7 gün, en yeni üstte)</small></h2>
+      <div style="overflow-x:auto"><table>
+        <thead><tr><th>Kim</th><th>📍 Konum</th><th>Durum</th><th>Sayfa</th><th class="r">Son görülme</th></tr></thead>
+        <tbody id="ziyaretciler"></tbody>
+      </table></div>
+    </div>
+
     <div class="cols">
       <div class="card">
         <h2>📄 Şu an açık sayfalar</h2>
@@ -271,6 +279,19 @@ async function load() {
     $("lHDonen").parentElement.title = `Son 30 günde gelen ${H.toplam} kişiden ${H.donen} tanesi geri döndü (bu 30 günde 2+ farklı gün gelen ya da daha önce de gelmiş olan).`;
   }
   if (d.konum) { lastGeo = d.konum; drawGeo(); }
+  if (d.sonZiyaretciler) {
+    const yer = r => {
+      if (!r.city && !r.country) return `<span style="color:var(--mute)">bilinmiyor</span>`;
+      const parca = [r.city, r.region && r.region !== r.city ? r.region : ""].filter(Boolean).map(esc).join(", ");
+      return `${flag(r.country)} ${parca || ""}${r.country && r.country !== "TR" ? ` <span style="color:var(--mute)">(${esc(ulkeAdi(r.country))})</span>` : ""}`;
+    };
+    const kim = r => r.login ? `👤 <b>${esc(r.display || r.login)}</b>` : `🕶️ Misafir <span style="color:var(--mute)">#${esc(r.kod)}</span>`;
+    const durum = r => r.durum === "donen"
+      ? `<span style="color:#c39bff;font-weight:700">🔁 Geri dönen</span><br><small style="color:var(--mute)">${r.gun} farklı gün</small>`
+      : `<span style="color:var(--holo);font-weight:700">🆕 Yeni</span>`;
+    const online = r => Date.now() - r.last < 120000 ? `<span style="color:var(--green);font-weight:700">● şu an</span>` : ago(r.last);
+    $("ziyaretciler").innerHTML = row(d.sonZiyaretciler.map(r => `<tr><td>${kim(r)}</td><td>${yer(r)}</td><td>${durum(r)}</td><td>${esc(pageName(r.page))}</td><td class="r">${online(r)}</td></tr>`), "Son 7 günde ziyaretçi yok", 5);
+  }
 
   const hours = Object.fromEntries(d.ziyaretci.saatlik.map(x => [+x.saat, x.n]));
   const nowH = +new Date().toLocaleString("en-GB", { timeZone: "Europe/Istanbul", hour: "2-digit", hour12: false });
