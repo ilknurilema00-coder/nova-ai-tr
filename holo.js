@@ -41,7 +41,7 @@
   <div id="hSay"><div class="q" id="hQ">💤 Uyku modu · alkışla ya da "NOVA" de, uyansın · uyanıkken parmak şıklat, uyusun</div><div class="a" id="hA"></div>
     <form id="hF"><input id="hIn" placeholder="NOVA'ya yaz ya da 🎤 ile söyle…" autocomplete="off"><button type="submit">➤</button></form></div>
   <video id="hCam" playsinline muted hidden></video><div id="hCur"></div>
-  <div id="hHelp">🖐️ <b>El:</b> işaret parmağın imleç · <b>kısa sıkıştır-bırak</b> = tıkla · <b>sıkıştırıp tut</b> = paneli taşı · <b>iki elle sıkıştırıp aç/kapa</b> = yakınlaştır/uzaklaştır · eli hızlıca <b>sağa-sola çek</b> = panel değiştir.<br>🗣️ <b>Ses:</b> "not defterini aç / kapat", "hepsini kapat", "uyu", "çık".</div>`;
+  <div id="hHelp">🖐️ <b>El:</b> işaret parmağın imleç · <b>kısa sıkıştır-bırak</b> = tıkla · <b>sıkıştırıp tut</b> = paneli taşı · <b>iki elini göster, aç/yaklaştır</b> = yakınlaştır/uzaklaştır · eli hızlıca <b>sağa-sola çek</b> = panel değiştir.<br>🗣️ <b>Ses:</b> "not defterini aç / kapat", "hepsini kapat", "uyu", "çık".</div>`;
   document.body.appendChild(root);
 
   // ---------- paneller ----------
@@ -224,7 +224,7 @@
 
   // ---------- el takibi (MediaPipe, tarayıcıda) ----------
   let hand = null, camOn = false, camRaf = 0, focusI = -1, grabbed = null, hist = [], lastSwipe = 0;
-  const cur = $("hCur"), vid = $("hCam");
+  const cur = $("hCur"), vid = $("hCam"); const cur2 = cur.cloneNode(); cur2.id = "hCur2"; cur2.style.borderColor = "#ff7ac6"; cur2.style.boxShadow = "0 0 18px #ff7ac6"; root.appendChild(cur2);
   function focusPanel(i) { focusI = (i + panels.length) % panels.length; panels[focusI].el.hidden = false; place(); panels.forEach((p, j) => p.el.classList.toggle("focus", j === focusI)); if (panels[focusI].id === "pz") renderMarket(); if (panels[focusI].id === "plan") renderPlan(); }
   async function camStart() {
     if (camOn) { camStop(); return; }
@@ -235,32 +235,31 @@
       if (!hand) {
         const V = await import("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs");
         const fs = await V.FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm");
-        hand = await V.HandLandmarker.createFromOptions(fs, { baseOptions: { modelAssetPath: "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task", delegate: "GPU" }, runningMode: "VIDEO", numHands: 2 }).catch(() =>
-          V.HandLandmarker.createFromOptions(fs, { baseOptions: { modelAssetPath: "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task", delegate: "CPU" }, runningMode: "VIDEO", numHands: 2 }));
+        hand = await V.HandLandmarker.createFromOptions(fs, { baseOptions: { modelAssetPath: "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task", delegate: "GPU" }, runningMode: "VIDEO", numHands: 2, minHandDetectionConfidence: .3, minHandPresenceConfidence: .3, minTrackingConfidence: .3 }).catch(() =>
+          V.HandLandmarker.createFromOptions(fs, { baseOptions: { modelAssetPath: "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task", delegate: "CPU" }, runningMode: "VIDEO", numHands: 2, minHandDetectionConfidence: .3, minHandPresenceConfidence: .3, minTrackingConfidence: .3 }));
       }
       camOn = true; $("hCamB").classList.add("on"); $("hCamB").textContent = "🖐️ Eller serbest: açık"; if (!awake) wake(); track();
     } catch (e) { camStop(); $("hQ").textContent = "Kamera ya da el takibi açılamadı: " + (e && e.name === "NotAllowedError" ? "kamera izni verilmedi" : "tarayıcı desteklemiyor"); }
   }
-  function camStop() { camOn = false; cancelAnimationFrame(camRaf); if (vid.srcObject) vid.srcObject.getTracks().forEach(t => t.stop()); vid.srcObject = null; vid.hidden = true; cur.style.display = "none"; $("hCamB").classList.remove("on"); $("hCamB").textContent = "🖐️ Eller serbest"; if (grabbed) grabbed.classList.remove("grab"); grabbed = null; }
+  function camStop() { camOn = false; cancelAnimationFrame(camRaf); if (vid.srcObject) vid.srcObject.getTracks().forEach(t => t.stop()); vid.srcObject = null; vid.hidden = true; cur.style.display = "none"; cur2.style.display = "none"; $("hCamB").classList.remove("on"); $("hCamB").textContent = "🖐️ Eller serbest"; if (grabbed) grabbed.classList.remove("grab"); grabbed = null; }
   let zoom = null, sphereZ = 1;
   let sx = 0, sy = 0, lastTs = -1, pinchOn = false, pinchAt = 0, pinchX = 0, pinchY = 0, seen = false;
   function track() {
     camRaf = requestAnimationFrame(track);
     if (!hand || vid.readyState < 2 || vid.currentTime === lastTs) return; lastTs = vid.currentTime;
     const r = hand.detectForVideo(vid, performance.now()); const all = r.landmarks || []; const lm = all[0];
-    // İKİ EL: ikisi de sıkıştırıyorsa elleri açıp kapayarak yakınlaştır / uzaklaştır
+    // İKİ EL GÖRÜNÜNCE: iki işaret parmağının arasını aç = yakınlaştır, yaklaştır = uzaklaştır
     if (all.length >= 2) {
-      const pin = h => Math.hypot(h[8].x - h[4].x, h[8].y - h[4].y) / (Math.hypot(h[5].x - h[17].x, h[5].y - h[17].y) || .1) < .4;
-      if (pin(all[0]) && pin(all[1])) {
-        const ax = (1 - all[0][8].x) * innerWidth, ay = all[0][8].y * innerHeight, bx = (1 - all[1][8].x) * innerWidth, by = all[1][8].y * innerHeight;
-        const d = Math.hypot(ax - bx, ay - by), mx = (ax + bx) / 2, my = (ay + by) / 2;
-        if (!zoom) { const el = document.elementsFromPoint(mx, my).find(e => e.classList && e.classList.contains("hp")) || (focusI >= 0 && !panels[focusI].el.hidden ? panels[focusI].el : null); zoom = { el, d0: d, s0: el ? (+el.dataset.z || 1) : sphereZ }; setState("🔍 Yakınlaştır / uzaklaştır"); }
-        const z = Math.max(.5, Math.min(3, zoom.s0 * d / zoom.d0));
-        if (zoom.el) { zoom.el.dataset.z = z; zoom.el.style.scale = z; zoom.el.style.zIndex = 6; } else sphereZ = z;
-        cur.style.display = "block"; cur.style.left = mx + "px"; cur.style.top = my + "px"; cur.classList.add("pinch");
-        return;
-      }
+      const ax = (1 - all[0][8].x) * innerWidth, ay = all[0][8].y * innerHeight, bx = (1 - all[1][8].x) * innerWidth, by = all[1][8].y * innerHeight;
+      const d = Math.hypot(ax - bx, ay - by), mx = (ax + bx) / 2, my = (ay + by) / 2;
+      if (!zoom) { const el = document.elementsFromPoint(mx, my).find(e => e.classList && e.classList.contains("hp")) || (focusI >= 0 && !panels[focusI].el.hidden ? panels[focusI].el : null); zoom = { el, d0: Math.max(40, d), s0: el ? (+el.dataset.z || 1) : sphereZ, zs: (el ? (+el.dataset.z || 1) : sphereZ) }; setState("🙌 İki el · aç = yakınlaştır, yaklaştır = uzaklaştır"); }
+      const target = Math.max(.5, Math.min(3, zoom.s0 * Math.max(40, d) / zoom.d0)); zoom.zs += (target - zoom.zs) * .35;
+      if (zoom.el) { zoom.el.dataset.z = zoom.zs; zoom.el.style.scale = zoom.zs; zoom.el.style.zIndex = 6; } else sphereZ = zoom.zs;
+      cur.style.display = "block"; cur.style.left = ax + "px"; cur.style.top = ay + "px"; cur.classList.remove("pinch");
+      cur2.style.display = "block"; cur2.style.left = bx + "px"; cur2.style.top = by + "px";
+      return;
     }
+    cur2.style.display = "none";
     if (zoom) { if (zoom.el) zoom.el.style.zIndex = ""; zoom = null; setState(awake ? "Uyanık" : "Uykuda"); }
     if (lm && !seen) { seen = true; setState("✋ El görüldü"); } if (!lm && seen) { seen = false; setState(awake ? "Uyanık" : "Uykuda"); }
     if (!lm) { pinchOn = false; cur.style.display = "none"; if (grabbed) { grabbed.classList.remove("grab"); grabbed = null; } hist = []; return; }
