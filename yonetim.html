@@ -302,7 +302,7 @@ async function load() {
   $("aktifUye").textContent = d.aktif.uye;
   $("aktifMisafir").textContent = d.aktif.misafir;
   $("zBugun").textContent = d.ziyaretci.bugun;
-  $("zDetay").textContent = `${d.ziyaretci.yeniBugun} yeni · son 7 gün ${d.ziyaretci.hafta}`;
+  $("zDetay").textContent = d.sadakat ? `${d.sadakat.bugun.yeni} yeni · ${d.sadakat.bugun.donen} geri dönen · son 7 gün ${d.sadakat.hafta.toplam}` : `${d.ziyaretci.yeniBugun} yeni · son 7 gün ${d.ziyaretci.hafta}`;
   $("mBugun").textContent = d.mesaj.bugun;
   $("mDetay").textContent = `${d.mesaj.kisi} kişi yazdı`;
   $("hToplam").textContent = d.hesap.toplam;
