@@ -50,6 +50,7 @@
     { id: "py", t: "💻 Online Python", x: .04, y: .52 },
     { id: "pz", t: "📈 Borsa · altın · döviz", x: .74, y: .12 },
     { id: "not", t: "📒 Not defteri", x: .74, y: .52 },
+    { id: "md", t: "🎬 Medya", x: .33, y: .55 },
   ];
   for (const p of panels) {
     const el = document.createElement("section"); el.className = "hp"; el.dataset.id = p.id;
@@ -90,6 +91,27 @@
       const f = (v, u) => v.toLocaleString("tr-TR", { maximumFractionDigits: u === "puan" || u === "$" ? 0 : 2 }) + " " + u;
       B.innerHTML = d.liste.map(x => `<div class="row"><b>${esc(x.ad)}</b><span>${f(x.deger, x.birim)} ${x.degisim == null ? "" : `<span class="${x.degisim >= 0 ? "up" : "dn"}">${x.degisim >= 0 ? "▲" : "▼"}${Math.abs(x.degisim).toFixed(2)}%</span>`}</span></div>`).join("") + `<div class="mu" style="margin-top:6px">Kaynak: ${esc(d.kaynak)} · ${new Date().toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" })} · BIST ~15 dk gecikmeli</div>`;
     } catch { B.innerHTML = `<div class="mu">Veri şu an alınamadı.</div>`; }
+  }
+  // medya (YouTube oynatıcı)
+  panels[4].el.style.width = "min(560px,92vw)";
+  panels[4].bd.innerHTML = `<div id="hMedia" style="aspect-ratio:16/9;background:#000;border-radius:10px;overflow:hidden"></div><div class="mu" id="hMediaT" style="margin-top:6px"></div>`;
+  function playYT(id, title) { $("hMedia").innerHTML = `<iframe src="https://www.youtube-nocookie.com/embed/${id}?autoplay=1&rel=0" allow="autoplay; encrypted-media; fullscreen" allowfullscreen style="width:100%;height:100%;border:0"></iframe>`; $("hMediaT").innerHTML = esc(title || "") + ` · <a href="https://www.youtube.com/watch?v=${id}" target="_blank" rel="noopener" style="color:#43d9ff">YouTube'da aç</a>`; focusPanel(4); }
+  function stopMedia() { $("hMedia").innerHTML = ""; $("hMediaT").textContent = ""; panels[4].el.hidden = true; }
+  function openTab(url, label) {   // tarayıcı yeni sekmeyi engellerse tıklanabilir düğme göster
+    const w = window.open(url, "_blank", "noopener");
+    if (!w) { $("hQ").innerHTML = `Tarayıcı yeni sekmeyi engelledi → <a href="${esc(url)}" target="_blank" rel="noopener" style="color:#43d9ff;font-weight:700">▶ ${esc(label)}</a> (adres çubuğundan "açılır pencerelere her zaman izin ver" seçersen bir daha sormaz)`; }
+  }
+  async function media(kind, q) {
+    if (!q) { talkThen("Neyi açayım?"); return; }
+    if (kind === "muzik") { openTab("https://open.spotify.com/search/" + encodeURIComponent(q), "Spotify'da aç"); $("hA").style.display = "block"; $("hA").textContent = "🎵 Spotify'da \"" + q + "\" aranıyor… Çıkan listede ilk şarkıya bas."; talkThen(q + ", Spotify'da açıyorum."); return; }
+    setState("Arıyor…");
+    try {
+      const d = await (await fetch("/api/medya?tur=" + (kind === "dizi" ? "dizi" : "yt") + "&q=" + encodeURIComponent(q))).json();
+      if (d.netflix) { openTab(d.netflix, "Netflix'te aç"); talkThen(d.baslik + ", Netflix'te açıyorum."); }
+      else if (d.youtube) { playYT(d.youtube, d.baslik || q); talkThen(kind === "dizi" ? (d.baslik || q) + " Netflix'te yok, YouTube'dan açtım." + (d.diger && d.diger.length ? " " + d.diger.map(x => x.ad).join(", ") + " platformunda da var." : "") : "Açtım."); }
+      else talkThen("Bulamadım.");
+    } catch { talkThen("Şu an açamadım."); }
+    setState("Uyanık");
   }
   // not
   panels[3].bd.innerHTML = `<textarea id="hNote" rows="6" placeholder="Hızlı not… (bu tarayıcıda saklanır)"></textarea><button type="button" data-go="not">Defteri aç</button>`;
@@ -142,6 +164,14 @@
       if (/(kapat|kapa|durdur|gizle)/.test(low)) { if (camOn) camStop(); talkThen("Eller serbest modu kapandı."); }
       else { if (!camOn) camStart(); talkThen("Eller serbest modu açılıyor."); }
       return;
+    }
+    if (/(müziği|şarkıyı|videoyu|medyayı|filmi|diziyi)\s*(durdur|kapat|kapa)|^(durdur|sus)$/.test(low)) { stopMedia(); talkThen("Durdurdum."); return; }
+    const play = /(aç|çal|oynat|izle|dinle|başlat|koy)/.test(low);
+    const isMusic = /(şarkı|müzik|spotify|albüm|çalma listesi|dinle|çal\b)/.test(low), isShow = /(dizi|film|netflix|bölüm|sezon|izle)/.test(low), isYT = /(youtube|video|klip)/.test(low);
+    if (play && (isMusic || isShow || isYT)) {
+      const STOP = new Set("nova lütfen bana bir bi şimdi hemen şarkısını şarkısı şarkı şarkıyı müziğini müzik albümünü albüm dizisini dizisi dizi filmini filmi film videosunu videosu video klibini klip bölümünü aç açar mısın açabilir çal çalar oynat izle izlet izleyelim dinle dinlet dinleyelim başlat koy istiyorum ister misin ya da".split(" "));
+      const q = text.split(/\s+/).filter(w => { const l = w.toLocaleLowerCase("tr").replace(/[.,!?]/g, ""); return l && !STOP.has(l) && !/(spotify|youtube|netflix)/.test(l); }).join(" ").trim();
+      $("hQ").textContent = "Sen: " + text; media(isYT && !isShow ? "yt" : isShow ? "dizi" : "muzik", q); return;
     }
     const m = low.match(/(plan|not|defter|kod|python|borsa|piyasa|altın|döviz)/);
     const pid = m ? (/plan/.test(m[1]) ? "plan" : /not|defter/.test(m[1]) ? "not" : /kod|python/.test(m[1]) ? "py" : "pz") : null;
@@ -278,7 +308,7 @@
     const wasPinch = pinchOn; pinchOn = pinchOn ? pd < .55 : pd < .32; const pinch = pinchOn;
     if (pinch && !wasPinch) { pinchAt = performance.now(); pinchX = sx; pinchY = sy; }
     if (!pinch && wasPinch && performance.now() - pinchAt < 450 && Math.hypot(sx - pinchX, sy - pinchY) < 40) {   // kısa kıstır-bırak = tıkla
-      const t = document.elementFromPoint(sx, sy); const b = t && t.closest("button, [data-go], .hcl, textarea, input");
+      const t = document.elementFromPoint(sx, sy); const b = t && t.closest("button, a, [data-go], .hcl, textarea, input");
       if (b) { b.click(); if (b.focus) b.focus(); } else if (Math.hypot(sx - innerWidth / 2, sy - innerHeight * .42) < Math.min(innerWidth, innerHeight) * .25) { awake ? listen() : wake(); }
     }
     cur.classList.toggle("pinch", pinch);

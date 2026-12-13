@@ -79,6 +79,24 @@ export default {
     if (url.pathname.startsWith("/api/reklam/")) {
       try { return await adRoutes(request, env, url); } catch (err) { return json({ error: "sunucu", detay: String(err && err.message || err).slice(0, 300) }, 500); }
     }
+    if (url.pathname === "/api/medya") {   // Holo Mod: YouTube'da ilk video / dizi-film hangi platformda (JustWatch, Türkiye)
+      const q = (url.searchParams.get("q") || "").trim().slice(0, 120); const tur = url.searchParams.get("tur") || "yt";
+      if (!q) return json({ error: "bos" }, 400);
+      const ytFirst = async (term) => { try { const h = await getText("https://www.youtube.com/results?hl=tr&gl=TR&search_query=" + encodeURIComponent(term), 8000, { "accept-language": "tr-TR,tr;q=0.9", "user-agent": BROWSER_UA }); const m = h.match(/"videoId":"([A-Za-z0-9_-]{11})"/); return m ? m[1] : null; } catch { return null; } };
+      try {
+        if (tur === "dizi") {
+          const gq = 'query Q($f: TitleFilter!, $c: Country!, $l: Language!) { popularTitles(country: $c, filter: $f, first: 3) { edges { node { objectType content(country: $c, language: $l) { title } offers(country: $c, platform: WEB) { monetizationType standardWebURL package { clearName technicalName } } } } } }';
+          const r = await fetch("https://apis.justwatch.com/graphql", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ query: gq, variables: { f: { searchQuery: q }, c: "TR", l: "tr" } }) });
+          const d = await r.json(); const node = (((d.data || {}).popularTitles || {}).edges || [])[0];
+          const offers = node ? (node.node.offers || []).filter(o => o.monetizationType === "FLATRATE" || o.monetizationType === "FREE" || o.monetizationType === "ADS") : [];
+          const nf = offers.find(o => o.package.technicalName === "netflix");
+          const diger = [...new Map(offers.filter(o => o !== nf).map(o => [o.package.clearName, { ad: o.package.clearName, url: o.standardWebURL }])).values()].slice(0, 4);
+          const baslik = node ? node.node.content.title : q;
+          return json({ baslik, netflix: nf ? nf.standardWebURL : null, diger, youtube: nf ? null : await ytFirst(baslik + " izle") });
+        }
+        return json({ youtube: await ytFirst(q) });
+      } catch { return json({ error: "bulunamadi" }, 502); }
+    }
     if (url.pathname === "/api/piyasa") {   // Holo masa paneli: kısa canlı piyasa özeti
       try {
         const d = await yahooSpark(["XU100.IS", "GC=F", "USDTRY=X", "EURTRY=X", "BTC-USD"]);
