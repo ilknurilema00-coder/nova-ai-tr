@@ -353,7 +353,13 @@ loadAds();
 /* ---------- Konum ---------- */
 let lastGeo = null, geoKey = "bugun";
 let ULKE; try { ULKE = new Intl.DisplayNames(["tr"], { type: "region" }); } catch { ULKE = null; }
-const flag = c => /^[A-Z]{2}$/.test(c || "") ? String.fromCodePoint(...[...c].map(x => 127397 + x.charCodeAt(0))) : "🏳️";
+// Windows bayrak emojilerini göstermez ("US" gibi harf çıkar); orada küçük renkli bir ülke kodu etiketi kullanılır
+const NO_FLAG = /Windows/i.test(navigator.userAgent);
+const flag = c => {
+  if (!/^[A-Z]{2}$/.test(c || "")) return "📍";
+  if (NO_FLAG) return `<span style="display:inline-block;min-width:26px;padding:0 5px;border-radius:5px;background:${c === "TR" ? "#e30a17" : "#2a3c5e"};color:#fff;font:700 11px/18px system-ui;text-align:center;vertical-align:1px">${c}</span>`;
+  return String.fromCodePoint(...[...c].map(x => 127397 + x.charCodeAt(0)));
+};
 const ulkeAdi = c => { if (!c || c === "XX" || c === "T1") return "Bilinmiyor"; try { return ULKE ? ULKE.of(c) : c; } catch { return c; } };
 function geoList(el, rows, label, cls, empty) {
   const max = Math.max(1, ...rows.map(r => r.n)), tot = rows.reduce((a, r) => a + r.n, 0);

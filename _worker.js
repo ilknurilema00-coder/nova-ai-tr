@@ -1559,6 +1559,8 @@ async function presenceTable(db) {
     db.prepare("INSERT OR IGNORE INTO visits (vid, day) SELECT vid, date(first / 1000, 'unixepoch', '+3 hours') FROM presence"),
     db.prepare("INSERT OR IGNORE INTO visits (vid, day) SELECT vid, date(last / 1000, 'unixepoch', '+3 hours') FROM presence"),
   ]);
+  // Claude'un kurulum sırasında gönderdiği deneme sinyalini istatistiklerden sil
+  await db.batch([db.prepare("DELETE FROM presence WHERE vid LIKE 'claudetest%'"), db.prepare("DELETE FROM visits WHERE vid LIKE 'claudetest%'")]);
   presenceReady = true;
 }
 
