@@ -1537,7 +1537,8 @@ async function feedback(request, env, url) {
 // ---------------------------------------------------------------------------
 // CANLI KULLANICI SAYACI: açık olan her NOVA sekmesi ~50 saniyede bir "buradayım" der (nabiz.js).
 // Son 2 dakikada sinyal gönderen herkes "şu an aktif" sayılır. IP saklanmaz; yalnızca
-// tarayıcıda üretilen rastgele bir ziyaretçi numarası, açık sayfa ve zaman tutulur (8 gün).
+// tarayıcıda üretilen rastgele bir ziyaretçi numarası, açık sayfa ve zaman tutulur (90 gün).
+// "visits" tablosu her ziyaretçinin hangi günlerde geldiğini tutar: yeni mi, geri dönen mi buradan anlaşılır.
 // ---------------------------------------------------------------------------
 const ONLINE_MS = 2 * 60e3;
 let presenceReady = false;
@@ -1549,6 +1550,13 @@ async function presenceTable(db) {
   ]);
   // admin = 1: bu tarayıcıda yönetici hesabı bir kez bile açıldıysa, o tarayıcı istatistiklere hiç girmez
   try { await db.prepare("ALTER TABLE presence ADD COLUMN admin INTEGER NOT NULL DEFAULT 0").run(); } catch {} // sütun zaten varsa sorun değil
+  await db.prepare("CREATE TABLE IF NOT EXISTS visits (vid TEXT NOT NULL, day TEXT NOT NULL, PRIMARY KEY (vid, day))").run();
+  // Bu tablo yeni kurulduysa, eski kayıtlardan ilk ve son geliş günlerini doldur (bir kez çalışır)
+  const has = await db.prepare("SELECT 1 FROM visits LIMIT 1").first();
+  if (!has) await db.batch([
+    db.prepare("INSERT OR IGNORE INTO visits (vid, day) SELECT vid, date(first / 1000, 'unixepoch', '+3 hours') FROM presence"),
+    db.prepare("INSERT OR IGNORE INTO visits (vid, day) SELECT vid, date(last / 1000, 'unixepoch', '+3 hours') FROM presence"),
+  ]);
   presenceReady = true;
 }
 
@@ -1565,9 +1573,15 @@ async function heartbeat(request, env, url) {
   const db = env.NOVA_DB;
   await presenceTable(db);
   const now = Date.now();
-  await db.prepare("INSERT INTO presence (vid, user_id, page, first, last, admin) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(vid) DO UPDATE SET user_id = excluded.user_id, page = excluded.page, last = excluded.last, admin = MAX(presence.admin, excluded.admin)")
-    .bind(vid, user ? user.id : null, page, now, now, isAdmin ? 1 : 0).run();
-  if (Math.random() < 0.01) await db.prepare("DELETE FROM presence WHERE last < ?").bind(now - 8 * 864e5).run();
+  await db.batch([
+    db.prepare("INSERT INTO presence (vid, user_id, page, first, last, admin) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(vid) DO UPDATE SET user_id = excluded.user_id, page = excluded.page, last = excluded.last, admin = MAX(presence.admin, excluded.admin)")
+      .bind(vid, user ? user.id : null, page, now, now, isAdmin ? 1 : 0),
+    db.prepare("INSERT OR IGNORE INTO visits (vid, day) VALUES (?, ?)").bind(vid, today()), // günde bir satır
+  ]);
+  if (Math.random() < 0.01) await db.batch([
+    db.prepare("DELETE FROM presence WHERE last < ?").bind(now - 90 * 864e5),
+    db.prepare("DELETE FROM visits WHERE day < ?").bind(new Date(now + 3 * 3600e3 - 90 * 864e5).toISOString().slice(0, 10)),
+  ]);
   return json({ ok: true });
 }
 
@@ -1595,6 +1609,8 @@ async function adminStats(request, env) {
   const ADM = `SELECT id FROM users WHERE login IN (${ph})`;
   const P = `admin = 0 AND COALESCE(user_id, '') NOT IN (${ADM})`; // presence filtresi
   const day = today();
+  const dayStr = back => new Date(dayStart + 3 * 3600e3 - back * 864e5).toISOString().slice(0, 10);
+  const day7 = dayStr(6), day30 = dayStr(29);
   const myIp = request.headers.get("cf-connecting-ip") || "yerel"; // girişsiz yazdığın mesajlar da sayılmasın
   const res = await db.batch([
     q(`SELECT COUNT(*) AS toplam, COUNT(user_id) AS uye FROM presence WHERE last > ? AND ${P}`, on, ...admins),
@@ -1606,10 +1622,28 @@ async function adminStats(request, env) {
     q(`SELECT display, login, created FROM users WHERE login NOT IN (${ph}) ORDER BY created DESC LIMIT 10`, ...admins),
     q(`SELECT u.display, u.login, p.page, p.last FROM presence p JOIN users u ON u.id = p.user_id WHERE p.last > ? AND p.admin = 0 AND u.login NOT IN (${ph}) ORDER BY p.last DESC LIMIT 30`, on, ...admins),
     q(`SELECT strftime('%H', last / 1000, 'unixepoch', '+3 hours') AS saat, COUNT(*) AS n FROM presence WHERE last > ? AND ${P} GROUP BY saat`, dayStart, ...admins),
+    // --- YENİ Mİ, GERİ DÖNEN Mİ? ---
+    // 9: son 7 gün, gün gün: toplam / yeni (o gün ilk kez gelen) / geri dönen
+    q(`WITH f AS (SELECT vid, MIN(day) AS d0 FROM visits GROUP BY vid)
+       SELECT vs.day AS gun, COUNT(*) AS toplam, SUM(f.d0 = vs.day) AS yeni
+       FROM visits vs JOIN f ON f.vid = vs.vid JOIN presence p ON p.vid = vs.vid
+       WHERE vs.day >= ? AND ${P} GROUP BY vs.day ORDER BY vs.day`, day7, ...admins),
+    // 10: son 7 günde kaç farklı günde geldiler
+    q(`SELECT COUNT(*) AS toplam, COALESCE(SUM(n = 1),0) AS bir, COALESCE(SUM(n BETWEEN 2 AND 3),0) AS ikiuc, COALESCE(SUM(n >= 4),0) AS dort
+       FROM (SELECT vs.vid, COUNT(*) AS n FROM visits vs JOIN presence p ON p.vid = vs.vid WHERE vs.day >= ? AND ${P} GROUP BY vs.vid)`, day7, ...admins),
+    // 11: en sadık hesaplar (son 30 günde kaç farklı gün geldiler)
+    q(`SELECT u.display, u.login, COUNT(DISTINCT vs.day) AS gun, MAX(p.last) AS son
+       FROM visits vs JOIN presence p ON p.vid = vs.vid JOIN users u ON u.id = p.user_id
+       WHERE vs.day >= ? AND p.admin = 0 AND u.login NOT IN (${ph}) GROUP BY u.id ORDER BY gun DESC, son DESC LIMIT 10`, day30, ...admins),
+    // 12: bugün gelenlerden kaçı daha önce de gelmişti
+    q(`SELECT COUNT(*) AS bugun, COALESCE(SUM(EXISTS (SELECT 1 FROM visits o WHERE o.vid = vs.vid AND o.day < ?)),0) AS donen
+       FROM visits vs JOIN presence p ON p.vid = vs.vid WHERE vs.day = ? AND ${P}`, day, day, ...admins),
   ]);
   const one = i => (res[i].results || [])[0] || {};
   const all = i => res[i].results || [];
-  const o = one(0), v = one(2), u = one(3), m = one(4);
+  const o = one(0), v = one(2), u = one(3), m = one(4), fr = one(10), td = one(12);
+  const daily = Object.fromEntries(all(9).map(r => [r.gun, r]));
+  const gunluk = Array.from({ length: 7 }, (_, i) => { const g = dayStr(6 - i), r = daily[g] || {}; return { gun: g, toplam: r.toplam || 0, yeni: r.yeni || 0, donen: (r.toplam || 0) - (r.yeni || 0) }; });
   return json({
     zaman: now,
     aktif: { toplam: o.toplam || 0, uye: o.uye || 0, misafir: (o.toplam || 0) - (o.uye || 0), sayfalar: all(1), uyeler: all(7) },
@@ -1617,6 +1651,12 @@ async function adminStats(request, env) {
     hesap: { toplam: u.toplam || 0, bugun: u.bugun || 0, hafta: u.hafta || 0, son: all(6) },
     mesaj: { bugun: m.mesaj || 0, kisi: m.kisi || 0 },
     sohbet: { toplam: one(5).toplam || 0 },
+    sadakat: {
+      bugun: { toplam: td.bugun || 0, donen: td.donen || 0, yeni: (td.bugun || 0) - (td.donen || 0) },
+      hafta: { toplam: fr.toplam || 0, birGun: fr.bir || 0, ikiUcGun: fr.ikiuc || 0, dortPlus: fr.dort || 0 },
+      gunluk,
+      sadikUyeler: all(11),
+    },
   });
 }
 

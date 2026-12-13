@@ -34,6 +34,27 @@ button{font:inherit;color:#031024;font-weight:700;border:0;border-radius:10px;pa
 .card .t{color:var(--mute);font-size:13px}
 .card .s{font-size:13px;margin-top:4px}
 .c1 .n{color:var(--holo)}.c2 .n{color:var(--warm)}.c3 .n{color:var(--pink)}.c4 .n{color:#a98bff}
+.loyal{background:linear-gradient(135deg,#1d1433,#0a1426 65%);border:1px solid #3b2a66;border-radius:20px;padding:18px;margin-bottom:12px}
+.loyal h2 small{color:var(--mute);font-weight:500;font-size:13px}
+.lrow{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:10px 0 14px}
+.lbox{background:#0a1426cc;border:1px solid var(--line);border-radius:14px;padding:12px}
+.lbox b{display:block;font-size:26px}
+.lbox span{color:var(--mute);font-size:12.5px}
+.k-yeni b{color:var(--holo)}.k-don b{color:#c39bff}.k-1 b{color:var(--mute)}.k-23 b{color:var(--warm)}.k-4 b{color:var(--green)}
+.ratio{height:14px;border-radius:8px;overflow:hidden;display:flex;background:var(--panel2);margin:4px 0 4px}
+.ratio i{display:block;height:100%}
+.legend{display:flex;gap:14px;font-size:12.5px;color:var(--mute);flex-wrap:wrap}
+.legend em{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px;font-style:normal}
+.week{display:flex;align-items:flex-end;gap:8px;height:130px;margin-top:8px}
+.week .col{flex:1;display:flex;flex-direction:column;justify-content:flex-end;height:100%;position:relative}
+.week .col i{display:block;width:100%}
+.week .col i.d{background:#a27bff;border-radius:5px 5px 0 0}
+.week .col i.y{background:var(--holo)}
+.week .col i.y:first-child{border-radius:5px 5px 0 0}
+.week .col .num{font-size:12px;text-align:center;color:var(--ink);margin-bottom:3px}
+.wdays{display:flex;gap:8px;font-size:11.5px;color:var(--mute);margin-top:4px}
+.wdays span{flex:1;text-align:center}
+.note{color:var(--mute);font-size:12.5px;margin-top:10px}
 .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px}
 h2{font-size:16px;margin:0 0 10px}
 table{width:100%;border-collapse:collapse;font-size:14px}
@@ -96,6 +117,32 @@ code{background:var(--panel2);padding:2px 6px;border-radius:6px}
       <div class="bars" id="bars"></div>
       <div class="hours" id="hours"></div>
     </div>
+
+    <section class="loyal">
+      <h2>🔁 Hep aynı kişiler mi, yeni kişiler mi? <small>— farklı ziyaretçi analizi</small></h2>
+      <div class="lrow">
+        <div class="lbox k-yeni"><b id="lYeni">0</b><span>🆕 bugün <u>ilk kez</u> gelen</span></div>
+        <div class="lbox k-don"><b id="lDonen">0</b><span>🔁 bugün <u>geri dönen</u></span></div>
+        <div class="lbox"><b id="lHafta">0</b><span>👥 son 7 günde farklı kişi</span></div>
+      </div>
+      <div class="ratio" id="lRatio"></div>
+      <div class="legend"><span><em style="background:var(--holo)"></em>yeni</span><span><em style="background:#a27bff"></em>geri dönen</span><span id="lYuzde"></span></div>
+
+      <h2 style="margin-top:16px;font-size:15px">📅 Son 7 gün, gün gün</h2>
+      <div class="week" id="week"></div>
+      <div class="wdays" id="wdays"></div>
+
+      <h2 style="margin-top:16px;font-size:15px">📊 Son 7 günde kaç farklı gün geldiler?</h2>
+      <div class="lrow" style="margin-bottom:6px">
+        <div class="lbox k-1"><b id="f1">0</b><span>1 gün geldi (bir bakıp gitti)</span></div>
+        <div class="lbox k-23"><b id="f23">0</b><span>2–3 gün geldi</span></div>
+        <div class="lbox k-4"><b id="f4">0</b><span>⭐ 4+ gün geldi (sadık)</span></div>
+      </div>
+
+      <h2 style="margin-top:16px;font-size:15px">💜 En sadık hesaplar <small>(son 30 gün)</small></h2>
+      <table><thead><tr><th>Ad</th><th>Giriş</th><th class="r">Kaç gün</th><th class="r">Son</th></tr></thead><tbody id="sadik"></tbody></table>
+      <div class="note">ℹ️ Aynı kişi telefondan ve bilgisayardan girerse ya da tarayıcı verilerini silerse iki ayrı kişi sayılabilir. Hesaplı kullanıcılar için liste kesindir.</div>
+    </section>
 
     <div class="cols">
       <div class="card">
@@ -175,6 +222,20 @@ async function load() {
   $("hToplam").textContent = d.hesap.toplam;
   $("hDetay").textContent = `bugün +${d.hesap.bugun} · bu hafta +${d.hesap.hafta}`;
   $("sToplam").textContent = d.sohbet.toplam;
+
+  const L = d.sadakat;
+  if (L) {
+    $("lYeni").textContent = L.bugun.yeni; $("lDonen").textContent = L.bugun.donen; $("lHafta").textContent = L.hafta.toplam;
+    const t = L.bugun.toplam || 0, py = t ? Math.round(L.bugun.yeni / t * 100) : 0;
+    $("lRatio").innerHTML = t ? `<i style="width:${py}%;background:var(--holo)"></i><i style="width:${100 - py}%;background:#a27bff"></i>` : "";
+    $("lYuzde").textContent = t ? `bugün: %${py} yeni · %${100 - py} geri dönen` : "bugün henüz ziyaretçi yok";
+    const GUN = ["Paz", "Pzt", "Sal", "Çar", "Per", "Cum", "Cmt"];
+    const wmax = Math.max(1, ...L.gunluk.map(g => g.toplam));
+    $("week").innerHTML = L.gunluk.map(g => `<div class="col" title="${g.gun}: ${g.yeni} yeni, ${g.donen} geri dönen"><div class="num">${g.toplam}</div><i class="y" style="height:${g.yeni / wmax * 100}%"></i><i class="d" style="height:${g.donen / wmax * 100}%;border-radius:${g.yeni ? 0 : "5px 5px 0 0"}"></i></div>`).join("");
+    $("wdays").innerHTML = L.gunluk.map((g, i) => `<span>${i === 6 ? "Bugün" : GUN[new Date(g.gun + "T12:00:00Z").getUTCDay()] + " " + +g.gun.slice(8)}</span>`).join("");
+    $("f1").textContent = L.hafta.birGun; $("f23").textContent = L.hafta.ikiUcGun; $("f4").textContent = L.hafta.dortPlus;
+    $("sadik").innerHTML = row(L.sadikUyeler.map(u => `<tr><td>${esc(u.display || u.login)}</td><td>${esc(u.login)}</td><td class="r"><b>${u.gun}</b></td><td class="r">${ago(u.son)}</td></tr>`), "Henüz hesaplı ziyaretçi yok", 4);
+  }
 
   const hours = Object.fromEntries(d.ziyaretci.saatlik.map(x => [+x.saat, x.n]));
   const nowH = +new Date().toLocaleString("en-GB", { timeZone: "Europe/Istanbul", hour: "2-digit", hour12: false });

@@ -79,6 +79,7 @@ SELECT datetime(created/1000,'unixepoch','+3 hours') AS zaman, kind, message, co
 ## Yönetim paneli (canlı kullanıcılar)
 **nova-ai-tr.pages.dev/yonetim** — şu an aktif kişi sayısı (hesaplı / misafir), açık sayfalar, bugünkü ziyaretçi ve mesaj sayısı, saat saat grafik, toplam ve yeni hesaplar. 15 saniyede bir yenilenir.
 - Kurulum: Cloudflare → nova-ai-tr → Ayarlar → Değişkenler → `ADMIN_LOGIN` = NOVA'daki giriş adın (e-posta ya da kullanıcı adı; birden fazlaysa virgülle). Sonra NOVA'ya o hesapla giriş yapıp /yonetim'i aç.
+- **Hep aynı kişiler mi, yeni kişiler mi?** Panelde bugün ilk kez gelen / geri dönen sayısı, son 7 gün gün gün grafik, kaç farklı gün geldikleri (1, 2–3, 4+) ve en sadık hesaplar görünür (`visits` tablosu).
 - Sayaç `nabiz.js` ile çalışır: açık sekme ~50 sn'de bir sinyal yollar, son 2 dakikada sinyal gelen herkes "aktif" sayılır.
 
 ## Güncelleme
