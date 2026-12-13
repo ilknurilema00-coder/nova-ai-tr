@@ -229,6 +229,21 @@ code{background:var(--panel2);padding:2px 6px;border-radius:6px}
       <div class="note" id="gRapor"></div>
     </section>
 
+    <section class="grow" style="background:linear-gradient(135deg,#0d2a1d,#0a1426 65%);border-color:#1f5a3c">
+      <h2>🌐 Kullanıcıların yayınladığı siteler <small>— şikâyet alanlar en üstte; 3 şikâyet alan site kendiliğinden askıya alınır</small></h2>
+      <div class="lrow">
+        <div class="lbox k-4"><b id="sToplamSite">0</b><span>toplam site</span></div>
+        <div class="lbox"><b id="sYayinda" style="color:var(--holo)">0</b><span>yayında</span></div>
+        <div class="lbox k-23"><b id="sGor">0</b><span>👁️ toplam görüntülenme</span></div>
+      </div>
+      <div style="overflow-x:auto"><table>
+        <thead><tr><th>Site</th><th>Sahibi</th><th class="r">👁️</th><th class="r">⚠️</th><th>Durum</th><th class="r">İşlem</th></tr></thead>
+        <tbody id="sSiteler"></tbody>
+      </table></div>
+      <h2 style="margin-top:14px;font-size:15px">⚠️ Son şikâyetler</h2>
+      <div class="glist" id="sSikayetler"></div>
+    </section>
+
     <section class="studio">
       <h2 style="font-size:18px">📣 Reklam Stüdyosu <span style="color:var(--mute);font-weight:500;font-size:14px">— NOVA kendi reklamını kendisi yazar</span></h2>
       <div class="bar">
@@ -442,7 +457,24 @@ $("gDersEkle").onclick = () => { const v = $("gYeniDers").value.trim(); if (v.le
 loadGrow();
 setInterval(() => { if (document.visibilityState === "visible") loadGrow(); }, 30000);
 
-$("yenile").onclick = () => { load(); loadGrow(); };
+/* ---------- Yayınlanan siteler ---------- */
+const DURUM = { sikayet: "⚠️ şikâyetle askıda", yonetici: "⏸️ sen kapattın", onayli: "✅ sen onayladın" };
+async function loadSites() {
+  let d; try { const r = await fetch("/api/site/yonetim", { credentials: "same-origin", cache: "no-store" }); if (!r.ok) return; d = await r.json(); } catch { return; }
+  $("sToplamSite").textContent = d.ozet.toplam || 0; $("sYayinda").textContent = d.ozet.yayinda || 0; $("sGor").textContent = d.ozet.goruntulenme || 0;
+  $("sSiteler").innerHTML = row(d.siteler.map(x => `<tr><td><a href="/s/${esc(x.adres)}" target="_blank" rel="noopener" style="color:var(--holo)">/s/${esc(x.adres)}</a><br><small style="color:var(--mute)">${esc(x.baslik || "")} · ${Math.round((x.boyut || 0) / 1024)} KB · ${ago(x.updated)}</small></td><td>${esc(x.display || x.login || "?")}<br><small style="color:var(--mute)">${esc(x.login || "")}</small></td><td class="r">${x.goruntulenme}</td><td class="r" style="${x.sikayet ? "color:#ff7a7a;font-weight:700" : ""}">${x.sikayet}</td><td>${x.aktif ? (x.durum === "onayli" ? DURUM.onayli : "🟢 yayında") : (DURUM[x.durum] || "⏸️ kapalı")}</td><td class="r" style="white-space:nowrap"><button type="button" class="ghost" data-s="${esc(x.adres)}" data-aktif="${x.aktif ? 0 : 1}" style="background:var(--panel2);color:var(--ink);border:1px solid var(--line);padding:4px 9px;font-size:12px">${x.aktif ? "Kapat" : "Aç"}</button> <button type="button" data-sil="${esc(x.adres)}" style="background:#5a1a1a;color:#fff;padding:4px 9px;font-size:12px">Sil</button></td></tr>`), "Henüz yayınlanmış site yok", 6);
+  $("sSikayetler").innerHTML = d.sikayetler.length ? d.sikayetler.map(x => `<div class="qa"><div class="q">/s/${esc(x.adres)}</div><div class="a">${esc(x.sebep || "")}</div><small style="color:var(--mute)">${ago(x.created)}</small></div>`).join("") : `<div class="empty">Şikâyet yok ✅</div>`;
+}
+async function siteIslem(body) { await fetch("/api/site/yonetim", { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }).catch(() => {}); loadSites(); }
+$("sSiteler").addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  if (b.dataset.sil) { if (confirm(`/s/${b.dataset.sil} kalıcı olarak silinsin mi?`)) siteIslem({ adres: b.dataset.sil, sil: true }); }
+  else if (b.dataset.s) siteIslem({ adres: b.dataset.s, aktif: b.dataset.aktif === "1" });
+});
+loadSites();
+setInterval(() => { if (document.visibilityState === "visible") loadSites(); }, 60000);
+
+$("yenile").onclick = () => { load(); loadGrow(); loadSites(); };
 load();
 setInterval(() => { if (document.visibilityState === "visible") load(); }, 15000);
 </script>

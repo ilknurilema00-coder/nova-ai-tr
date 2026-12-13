@@ -87,5 +87,10 @@ SELECT datetime(created/1000,'unixepoch','+3 hours') AS zaman, kind, message, co
 - NOVA'nın cevaplayamadığı sorular (`eksikler`) ve hatalar (`hatalar`) kaydedilir, panelde görünür.
 - **Günlük kod geliştirme:** `GELISIM_KEY` (Cloudflare gizli değişkeni) ile korunan `/api/gelisim/rapor` her gün Claude tarafından okunur; Claude en faydalı 1–2 iyileştirmeyi ayrı bir dalda yapıp Pull Request açar. Birleştirmek (yayına almak) senin onayına kalır.
 
+## NOVA ile site yayınla
+- Sohbette yazılan HTML sitelerin **canlı önizlemesi** görünür (kod altta katlanır). 🚀 **Yayınla** ile hesaplı kullanıcılar siteyi `nova-ai-tr.pages.dev/s/adres` linkinde yayınlar; "yayınla / link ver" denirse NOVA kendisi yayınlayıp linki verir. Kod alanında (HTML/CSS) da 🚀 Yayınla var; hesap menüsü → 🌐 Sitelerim.
+- **Güvenlik:** siteler `sandbox` CSP ile izole sunulur (çerez, depolama, NOVA API'si, form gönderme ve dışarıya veri gönderme kapalı). Yayından önce kural + yapay zekâ kontrolü (şifre/kart/kimlik isteyen, kurum taklidi, yönlendirme, kumar vb. engellenir). Her sitede "NOVA ile yapıldı · Bildir" rozeti; 3 farklı şikâyet → otomatik askı. Kullanıcı başına 10 site, 200 KB, günde 20 yayın.
+- Yönetim panelinde tüm siteler, şikâyetler, kapat/aç/sil.
+
 ## Güncelleme
 Dosyayı bu depoda değiştir → Cloudflare 1–2 dakikada siteyi kendiliğinden yeniler.

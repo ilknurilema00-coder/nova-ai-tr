@@ -3,6 +3,8 @@ Allow: /
 Allow: /api/reklam/gorsel/
 Disallow: /api/
 Disallow: /yonetim
+Disallow: /s/
+Disallow: /site-bildir
 Disallow: /reklam-ciz
 
 Sitemap: https://nova-ai-tr.pages.dev/sitemap.xml

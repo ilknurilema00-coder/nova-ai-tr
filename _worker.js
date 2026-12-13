@@ -34,8 +34,15 @@ const FREE_RULES = 5;
 const memoryCounts = new Map(); // KV bağlanmamışsa geçici sayaç (yalnızca yedek)
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
+    // Kullanıcı siteleri: /s/adres (izole sunulur)
+    const sm = url.pathname.match(/^\/s\/([a-z0-9-]{3,40})\/?$/);
+    if (sm && request.method === "GET") { try { return await serveSite(request, env, sm[1], ctx); } catch (err) { await logError(env, "site", err); return new Response("Hata", { status: 500 }); } }
+    if (url.pathname === "/site-bildir") return reportPage(url.searchParams.get("s"));
+    if (url.pathname.startsWith("/api/site/")) {
+      try { return await siteRoutes(request, env, url); } catch (err) { await logError(env, "site", err); return json({ error: "sunucu", detay: String(err && err.message || err).slice(0, 200) }, 500); }
+    }
     if (url.pathname === "/api/chat") {
       if (request.method !== "POST") return json({ error: "method" }, 405);
       try {
@@ -202,6 +209,7 @@ function systemPrompt(rules, ataturk, teach = true) {
     "Kişilik: sıcak, zeki, yerinde esprili ama abartısız.",
     "DOĞRULUK KURALI (en önemli kural): Yanlış bilgi vermek, 'bilmiyorum' demekten çok daha kötüdür. Emin olmadığın hiçbir isim, sayı, tarih, skor, istatistik, alıntı, kitap/makale adı, kanun maddesi, adres, telefon ya da internet adresi YAZMA. Bir ayrıntıdan emin değilsen onu atla ya da açıkça 'bundan emin değilim' de. Ünlü kişilerin son durumu, son olaylar, kim hangi görevde gibi zamanla değişen konularda eski bilgini kesin bilgi gibi sunma; 'bildiğim kadarıyla' de ve güncel olmayabileceğini belirt. Bilmediğin bir konuda tahmini doğruymuş gibi anlatma. Sayısal hesapları adım adım yap ve kontrol et.",
     "Biçim: ilk cümle doğrudan cevap olsun (cevaplar sesli de okunuyor). Uzun konularda kısa başlıklar ve maddeler kullan, en önemli yerleri **kalın** yaz. Kod istenirse kod bloğu kullan.",
+    "SİTE YAPMA: Kullanıcı bir web sitesi/sayfa isterse, CSS ve JavaScript'i içinde olan TEK bir HTML dosyası yaz (```html kod bloğu, <!DOCTYPE html> ile başlasın), mobil uyumlu ve şık olsun. <title> etiketine sitenin adını yaz. Kullanıcı yayınlamanı/link vermeni istediyse siteyi sen yazdıktan sonra sayfa onu KENDİLİĞİNDEN yayınlar ve linki cevabın altında gösterir: sen link UYDURMA, sadece 'siten birazdan yayında olacak, link aşağıda' de. İstemediyse kodun üstündeki '🚀 Yayınla' düğmesiyle (hesap gerekir) ücretsiz yayınlayabileceğini kısaca söyle. Yayınlanan sitelerde form gönderme ve dış sunuculara veri gönderme kapalıdır; şifre ya da kart bilgisi isteyen sayfa yazma.",
     "Öğrencilere özellikle iyi yardım et: çalışma planı istenirse gün gün, hangi konu, kaç soru, kaç dakika diye detaylı ver (KPSS, DGS, YKS, ALES vb.). Plan verdikten sonra, sol menüdeki '📚 Çalışma Planı' bölümünde işaretleyip takip edebileceği ve odak sayacıyla çalışabileceği bir plan oluşturabileceğini kısaca hatırlat.",
     `Şu an: ${now}.`,
     calendarText(),
@@ -2101,6 +2109,154 @@ async function growthRoutes(request, env, url) {
     else { const m = clean(b.metin, 200).trim(); if (m.length < 5) return json({ error: "bos" }, 400); await db.prepare("INSERT INTO dersler (created, metin, kaynak, aktif) VALUES (?, ?, 'yonetici', 1)").bind(now, m).run(); }
     lessonCache.at = 0;
     return json({ ok: true });
+  }
+  return json({ error: "bulunamadi" }, 404);
+}
+
+// ---------------------------------------------------------------------------
+// NOVA İLE SİTE YAYINLA: hesaplı kullanıcılar tek sayfalık HTML sitelerini /s/adres altında yayınlar.
+// GÜVENLİK: siteler "sandbox" ile izole sunulur (NOVA çerezlerine/hesaplarına erişemez, veri dışarı
+// gönderemez: form-action ve connect-src kapalı). Yayından önce otomatik dolandırıcılık kontrolü yapılır;
+// 3 farklı şikâyet alan site kendiliğinden askıya alınır. Yönetici panelden kapatıp silebilir.
+// ---------------------------------------------------------------------------
+const SITE_MAX_BYTES = 200 * 1024, SITE_MAX_PER_USER = 10, SITE_OPS_PER_DAY = 20, SITE_REPORT_LIMIT = 3;
+const SITE_RESERVED = new Set(["api", "admin", "yonetim", "nova", "giris", "kayit", "hesap", "destek", "resmi", "edevlet", "e-devlet", "banka", "odeme", "test", "www", "site", "s"]);
+let sitesReady = false;
+async function siteTables(db) {
+  if (sitesReady) return;
+  await db.batch([
+    db.prepare("CREATE TABLE IF NOT EXISTS siteler (adres TEXT PRIMARY KEY, user_id TEXT NOT NULL, baslik TEXT, html TEXT, created INTEGER, updated INTEGER, aktif INTEGER NOT NULL DEFAULT 1, durum TEXT, goruntulenme INTEGER NOT NULL DEFAULT 0, sikayet INTEGER NOT NULL DEFAULT 0)"),
+    db.prepare("CREATE TABLE IF NOT EXISTS site_sikayet (adres TEXT NOT NULL, kim TEXT NOT NULL, created INTEGER, sebep TEXT, PRIMARY KEY (adres, kim))"),
+    db.prepare("CREATE INDEX IF NOT EXISTS siteler_user ON siteler (user_id)"),
+  ]);
+  sitesReady = true;
+}
+function siteSlug(raw) {
+  const tr = { ç: "c", ğ: "g", ı: "i", İ: "i", ö: "o", ş: "s", ü: "u", Ç: "c", Ğ: "g", Ö: "o", Ş: "s", Ü: "u", I: "i" };
+  const s = String(raw || "").replace(/[çğıİöşüÇĞÖŞÜI]/g, c => tr[c]).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
+  return s.length >= 3 && !SITE_RESERVED.has(s) ? s : "";
+}
+// Kurallarla hızlı kontrol: şifre alanı, kart/kimlik bilgisi isteme, banka/kurum taklidi
+function siteRuleCheck(html) {
+  const h = String(html);
+  const hasInput = /<(input|textarea|select)\b/i.test(h);
+  if (/<input[^>]*type\s*=\s*["']?password/i.test(h)) return "Şifre alanı içeren sayfalar güvenlik nedeniyle yayınlanamaz.";
+  if (hasInput && /(kart\s*numaras|kredi\s*kart|banka\s*kart|cvv|cvc|son\s*kullanma\s*tarih|\biban\b|t\.?\s*c\.?\s*kimlik|kimlik\s*numaras|şifre|parola|sms\s*kod|doğrulama\s*kod)/i.test(h))
+    return "Kart, kimlik ya da şifre bilgisi isteyen sayfalar yayınlanamaz.";
+  if (hasInput && /(e-?devlet|turkiye\.gov|garanti\s*bbva|akbank|ziraat|iş\s*bankas|yapı\s*kredi|halkbank|vakıfbank|qnb|denizbank|enpara|papara|paypal|apple\s*id|instagram|facebook|google\s*hesab|microsoft|netflix|trendyol|hepsiburada|\bptt\b|aras\s*kargo|yurtiçi\s*kargo|sgk|e-?nabız)/i.test(h))
+    return "Bir banka, kurum ya da markanın adını kullanıp bilgi isteyen sayfalar yayınlanamaz.";
+  if (/<meta[^>]+http-equiv\s*=\s*["']?refresh/i.test(h) || /location\s*(\.href)?\s*=\s*["']https?:/i.test(h) || /window\.location\.replace\s*\(/i.test(h))
+    return "Ziyaretçiyi başka bir siteye kendiliğinden yönlendiren sayfalar yayınlanamaz.";
+  return "";
+}
+// Yapay zekâ ile ikinci kontrol (servis cevap vermezse kural kontrolü yeterli sayılır)
+async function siteAiCheck(env, html, baslik) {
+  const text = String(html).replace(/<script[\s\S]*?<\/script>/gi, " [script] ").replace(/<style[\s\S]*?<\/style>/gi, " ").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").slice(0, 3500);
+  const scripts = (String(html).match(/<script[\s\S]*?<\/script>/gi) || []).join("\n").slice(0, 2500);
+  const sys = "Sen bir web sitesi güvenlik denetçisisin. Kullanıcıların ücretsiz yayınladığı tek sayfalık siteleri kontrol ediyorsun. Şunlardan biri varsa YAYINLANAMAZ: oltalama/dolandırıcılık (bir kurum, banka, marka ya da kişi taklidi; para, hediye, kazanç vaadiyle bilgi toplama), yasa dışı ürün/hizmet, kumar/bahis, cinsel içerik, nefret söylemi, şiddete teşvik, kişisel bilgi ifşası, kötü amaçlı kod. Okul ödevi, portfolyo, kafe/dükkân tanıtımı, oyun, hesap makinesi, blog gibi normal siteler UYGUNDUR. Çıktı YALNIZCA JSON: {\"uygun\": true} ya da {\"uygun\": false, \"sebep\": \"kısa Türkçe sebep\"}";
+  const r = await groqOnce({ messages: [{ role: "system", content: sys }, { role: "user", content: `BAŞLIK: ${baslik}\n\nSAYFA METNİ:\n${text}\n\nSCRIPTLER:\n${scripts}` }], temperature: 0, max_tokens: 120 }, env).catch(() => null);
+  if (!r) return "";
+  try { const j = JSON.parse((r.content.match(/\{[\s\S]*\}/) || ["{}"])[0]); if (j.uygun === false) return String(j.sebep || "Sayfa içerik kurallarına uymuyor.").slice(0, 200); } catch {}
+  return "";
+}
+
+const SITE_CSP = "sandbox allow-scripts allow-modals allow-popups allow-popups-to-escape-sandbox; default-src 'self' https: data: blob: 'unsafe-inline' 'unsafe-eval'; connect-src 'none'; form-action 'none'; frame-src https:; base-uri 'none'";
+function siteBadge(adres) {
+  return `\n<div id="nova-rozet" style="position:fixed;right:10px;bottom:10px;z-index:2147483647;font:600 12px/1 system-ui,sans-serif;background:#050a16e6;color:#e9f1ff;border:1px solid #1b2c4a;border-radius:999px;padding:7px 12px;display:flex;gap:10px;align-items:center;box-shadow:0 4px 18px #0006"><a href="https://nova-ai-tr.pages.dev/" target="_blank" rel="noopener" style="color:#43d9ff;text-decoration:none">✨ NOVA ile yapıldı</a><a href="/site-bildir?s=${adres}" target="_blank" rel="noopener" style="color:#ffd27a;text-decoration:none">⚠️ Bildir</a></div>\n`;
+}
+async function serveSite(request, env, adres, ctx) {
+  if (!env.NOVA_DB) return new Response("Bulunamadı", { status: 404 });
+  const db = env.NOVA_DB; await siteTables(db);
+  const s = await db.prepare("SELECT adres, html, aktif FROM siteler WHERE adres = ?").bind(adres).first();
+  const plain = (msg, st) => new Response(`<!DOCTYPE html><html lang="tr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>NOVA</title><body style="margin:0;min-height:100vh;display:grid;place-items:center;background:#050a16;color:#e9f1ff;font:17px system-ui;text-align:center;padding:20px"><div><h1>${msg}</h1><p><a style="color:#43d9ff" href="/">NOVA AI Türkiye'ye git</a></p></div></body></html>`, { status: st, headers: { "content-type": "text/html; charset=utf-8", "x-robots-tag": "noindex" } });
+  if (!s) return plain("Bu site bulunamadı 🔍", 404);
+  if (!s.aktif) return plain("Bu site şu an yayında değil ⏸️", 410);
+  const up = db.prepare("UPDATE siteler SET goruntulenme = goruntulenme + 1 WHERE adres = ?").bind(adres).run().catch(() => {});
+  if (ctx && ctx.waitUntil) ctx.waitUntil(up); else await up;
+  let html = String(s.html);
+  html = /<\/body>/i.test(html) ? html.replace(/<\/body>(?![\s\S]*<\/body>)/i, siteBadge(adres) + "</body>") : html + siteBadge(adres);
+  return new Response(html, { headers: {
+    "content-type": "text/html; charset=utf-8", "content-security-policy": SITE_CSP, "x-robots-tag": "noindex, nofollow",
+    "referrer-policy": "no-referrer", "x-content-type-options": "nosniff", "cache-control": "public, max-age=30",
+    "permissions-policy": "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
+  } });
+}
+function reportPage(adres) {
+  const a = siteSlug(adres) || "";
+  return new Response(`<!DOCTYPE html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Siteyi bildir – NOVA</title>
+<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#050a16;color:#e9f1ff;font:16px/1.5 system-ui,sans-serif;padding:20px}form{background:#0a1426;border:1px solid #1b2c4a;border-radius:18px;padding:22px;width:min(460px,100%);display:flex;flex-direction:column;gap:12px}select,textarea,button{font:inherit;border-radius:12px;border:1px solid #1b2c4a;background:#081226;color:#e9f1ff;padding:10px}button{background:linear-gradient(180deg,#ffd27a,#ff9d3d);color:#2a1600;font-weight:700;border:0}h1{margin:0;font-size:22px}p{margin:0;color:#b9c8e2}</style></head><body>
+<form id="f"><h1>⚠️ Siteyi bildir</h1><p>Bildirdiğin site: <b>/s/${a}</b></p>
+<select id="t"><option value="dolandiricilik">Dolandırıcılık / taklit / bilgi toplama</option><option value="uygunsuz">Uygunsuz ya da yasa dışı içerik</option><option value="kisisel">Kişisel bilgilerimi içeriyor</option><option value="diger">Diğer</option></select>
+<textarea id="m" rows="3" maxlength="300" placeholder="Kısaca açıkla (isteğe bağlı)"></textarea><button>Bildir</button><p id="o"></p></form>
+<script>document.getElementById("f").onsubmit=async e=>{e.preventDefault();const o=document.getElementById("o");try{const r=await fetch("/api/site/bildir",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({adres:${JSON.stringify(a)},sebep:document.getElementById("t").value+": "+document.getElementById("m").value})});o.textContent=r.ok?"Teşekkürler, bildirimin alındı. 💙":"Bildirim gönderilemedi, sonra tekrar dene.";}catch(_){o.textContent="Bağlantı sorunu.";}};</script></body></html>`, { headers: { "content-type": "text/html; charset=utf-8", "x-robots-tag": "noindex" } });
+}
+
+async function siteRoutes(request, env, url) {
+  if (!env.NOVA_DB) return json({ error: "db_yok" }, 503);
+  const db = env.NOVA_DB; await ensureSchema(db); await siteTables(db);
+  const action = url.pathname.slice("/api/site/".length);
+  if (request.method !== "GET" && !sameOrigin(request, url)) return json({ error: "izin" }, 403);
+  let b = {}; if (request.method === "POST") { try { b = await request.json(); } catch {} }
+  const now = Date.now();
+  const user = await currentUser(request, env).catch(() => null);
+
+  if (action === "bildir" && request.method === "POST") {
+    const adres = siteSlug(b.adres); if (!adres) return json({ error: "gecersiz" }, 400);
+    if (!(await growthRate(env, request, "sikayet", 10))) return json({ error: "limit" }, 429);
+    const kim = user ? "u:" + user.id : "ip:" + await sha256(request.headers.get("cf-connecting-ip") || "yerel");
+    await db.prepare("INSERT OR IGNORE INTO site_sikayet (adres, kim, created, sebep) VALUES (?, ?, ?, ?)").bind(adres, kim, now, clean(b.sebep, 320)).run();
+    const n = await db.prepare("SELECT COUNT(*) AS n FROM site_sikayet WHERE adres = ?").bind(adres).first();
+    await db.prepare("UPDATE siteler SET sikayet = ?, aktif = CASE WHEN ? >= ? AND durum IS NOT 'onayli' THEN 0 ELSE aktif END, durum = CASE WHEN ? >= ? AND durum IS NOT 'onayli' THEN 'sikayet' ELSE durum END WHERE adres = ?")
+      .bind(n.n, n.n, SITE_REPORT_LIMIT, n.n, SITE_REPORT_LIMIT, adres).run();
+    return json({ ok: true });
+  }
+
+  // ---- yönetici ----
+  if (action === "yonetim") {
+    const adm = await isAdmin(request, env);
+    if (!adm.user) return json({ error: adm.error }, adm.code);
+    if (request.method === "POST") {
+      const adres = siteSlug(b.adres); if (!adres) return json({ error: "gecersiz" }, 400);
+      if (b.sil) await db.batch([db.prepare("DELETE FROM siteler WHERE adres = ?").bind(adres), db.prepare("DELETE FROM site_sikayet WHERE adres = ?").bind(adres)]);
+      else await db.prepare("UPDATE siteler SET aktif = ?, durum = ? WHERE adres = ?").bind(b.aktif ? 1 : 0, b.aktif ? "onayli" : "yonetici", adres).run();
+      return json({ ok: true });
+    }
+    const r = await db.batch([
+      db.prepare("SELECT s.adres, s.baslik, s.created, s.updated, s.aktif, s.durum, s.goruntulenme, s.sikayet, u.display, u.login, length(s.html) AS boyut FROM siteler s LEFT JOIN users u ON u.id = s.user_id ORDER BY s.sikayet DESC, s.updated DESC LIMIT 100"),
+      db.prepare("SELECT adres, sebep, created FROM site_sikayet ORDER BY created DESC LIMIT 30"),
+      db.prepare("SELECT COUNT(*) AS toplam, COALESCE(SUM(aktif),0) AS yayinda, COALESCE(SUM(goruntulenme),0) AS goruntulenme FROM siteler"),
+    ]);
+    return json({ siteler: r[0].results || [], sikayetler: r[1].results || [], ozet: (r[2].results || [])[0] || {} });
+  }
+
+  // ---- site sahibi ----
+  if (!user) return json({ error: "giris_yok" }, 401);
+  if (action === "benim" && request.method === "GET") {
+    const r = await db.prepare("SELECT adres, baslik, created, updated, aktif, durum, goruntulenme FROM siteler WHERE user_id = ? ORDER BY updated DESC").bind(user.id).all();
+    return json({ siteler: r.results || [], sinir: SITE_MAX_PER_USER });
+  }
+  if (action === "kaldir" && request.method === "POST") {
+    const adres = siteSlug(b.adres); if (!adres) return json({ error: "gecersiz" }, 400);
+    await db.prepare("DELETE FROM siteler WHERE adres = ? AND user_id = ?").bind(adres, user.id).run();
+    return json({ ok: true });
+  }
+  if (action === "yayinla" && request.method === "POST") {
+    const adres = siteSlug(b.adres);
+    if (!adres) return json({ error: "adres_gecersiz" }, 400);
+    const html = String(b.html || "");
+    if (html.trim().length < 20) return json({ error: "bos" }, 400);
+    if (new TextEncoder().encode(html).length > SITE_MAX_BYTES) return json({ error: "buyuk" }, 413);
+    const baslik = clean(b.baslik, 80).trim() || ((html.match(/<title[^>]*>([^<]{1,80})/i) || [])[1] || adres).trim();
+    if (!(await growthRate(env, request, "site:" + user.id, SITE_OPS_PER_DAY))) return json({ error: "limit" }, 429);
+    const var_ = await db.prepare("SELECT user_id, durum FROM siteler WHERE adres = ?").bind(adres).first();
+    if (var_ && var_.user_id !== user.id) return json({ error: "adres_dolu" }, 409);
+    if (var_ && (var_.durum === "yonetici" || var_.durum === "sikayet")) return json({ error: "askida" }, 403);
+    if (!var_) { const c = await db.prepare("SELECT COUNT(*) AS n FROM siteler WHERE user_id = ?").bind(user.id).first(); if (c.n >= SITE_MAX_PER_USER) return json({ error: "cok_site", sinir: SITE_MAX_PER_USER }, 403); }
+    const kural = siteRuleCheck(html); if (kural) return json({ error: "uygunsuz", sebep: kural }, 422);
+    const ai = await siteAiCheck(env, html, baslik); if (ai) return json({ error: "uygunsuz", sebep: ai }, 422);
+    await db.prepare("INSERT INTO siteler (adres, user_id, baslik, html, created, updated, aktif, durum) VALUES (?, ?, ?, ?, ?, ?, 1, NULL) ON CONFLICT(adres) DO UPDATE SET baslik = excluded.baslik, html = excluded.html, updated = excluded.updated")
+      .bind(adres, user.id, baslik, html, now, now).run();
+    return json({ ok: true, adres, link: `${url.origin}/s/${adres}`, guncellendi: !!var_ });
   }
   return json({ error: "bulunamadi" }, 404);
 }

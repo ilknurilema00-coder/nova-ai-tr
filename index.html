@@ -99,6 +99,18 @@ main{display:flex;flex-direction:column;height:100%;min-height:0;position:relati
 .b pre{position:relative;background:#081226;border:1px solid var(--line);border-radius:12px;padding:14px;overflow-x:auto;font-size:14px;line-height:1.5}
 .b pre code{background:none;border:0;padding:0}
 .b pre .cp{position:absolute;top:8px;right:8px;font-size:12px;border:1px solid var(--line);background:var(--panel2);border-radius:8px;padding:3px 9px;color:var(--mute)}
+.sprev{margin:10px 0 6px;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--panel2);padding:0}
+.sprev .bar{margin:0;border-radius:0;border:0;display:flex;align-items:center;gap:8px;background:var(--panel2);padding:8px 10px;min-height:40px;font-size:13px;line-height:1.3;color:var(--mute);box-sizing:border-box}
+.b pre.fold .pub{display:none}.sprev .bar b{color:var(--ink);flex:1}
+.sprev .bar button{font-size:12px;border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:3px 9px;color:var(--ink)}
+.sprev iframe{display:block;width:100%;height:min(460px,60vh);border:0;background:#fff}
+.b pre.fold{max-height:0;padding-top:34px;padding-bottom:0;overflow:hidden}
+.b pre.fold code{display:none}
+.b pre .fold-t{position:absolute;top:8px;left:10px;font-size:12px;border:1px solid var(--line);background:var(--panel2);border-radius:8px;padding:3px 9px;color:var(--mute)}
+.b pre .pub{position:absolute;top:8px;right:84px;font-size:12px;border:0;background:linear-gradient(180deg,#2bb8ff,#1a7dff);border-radius:8px;padding:4px 10px;color:#031024;font-weight:700}
+.sitelist{display:flex;flex-direction:column;gap:8px;max-height:240px;overflow:auto}.siterow{display:flex;gap:8px;align-items:center;background:#081226;border:1px solid var(--line);border-radius:12px;padding:8px 10px;font-size:14px}.siterow .tx{flex:1;min-width:0}.siterow .tx a{color:var(--holo);word-break:break-all}.siterow small{color:var(--mute)}.siterow button{min-height:34px;font-size:13px;padding:0 10px}
+.adrrow{display:flex;align-items:center;border:1px solid var(--line);border-radius:12px;background:#081226;overflow:hidden}.adrrow span{padding:0 4px 0 12px;color:var(--mute);font-size:14px;white-space:nowrap}.af .adrrow input[type=text]{border:0;background:none;flex:1;min-width:0;padding-left:0}
+.publink{background:#0d2a1d;border:1px solid #1f5a3c;border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:8px}.publink a{color:#3ddc84;font-weight:700;word-break:break-all}
 .b a{color:var(--holo)}
 .note{display:inline-flex;gap:8px;align-items:center;font-size:13.5px;color:var(--warm);border:1px solid #5a4a22;background:#2a2412;border-radius:10px;padding:5px 11px;margin:0 0 8px}
 .note.learn{color:#8ff0c8;border-color:#1e5a49;background:#0c2a23}
@@ -416,6 +428,7 @@ dialog::backdrop{background:#000a}
     <div id="acctBox" hidden>
       <button class="acct guest" id="acctBtn" type="button" aria-expanded="false"><span class="av2" id="acctAv">👤</span><span class="who"><b id="acctName">Giriş yap / Kayıt ol</b><small id="acctSub">Sohbetlerin her cihazda seninle olsun</small></span></button>
       <div class="amenu" id="acctMenu" hidden>
+        <button class="btn" id="aSites" type="button">🌐 Sitelerim</button>
         <button class="btn" id="aPass" type="button">🔑 Şifremi değiştir</button>
         <button class="btn" id="aRec" type="button">🛟 Yeni kurtarma kodu al</button>
         <button class="btn" id="aOut" type="button">🚪 Çıkış yap</button>
@@ -554,7 +567,7 @@ dialog::backdrop{background:#000a}
             <option value="python">🐍 Python</option><option value="javascript">🟨 JavaScript</option><option value="html">🌐 HTML / CSS</option><option value="sql">🗄️ SQL</option>
           </select>
           <select id="cEx" aria-label="Örnek kodlar"><option value="">📚 Örnekler</option></select>
-          <div class="seg2"><button type="button" id="cAsk" title="Kodu NOVA'ya açıklat">✨ NOVA açıklasın</button><button type="button" id="cDl" title="Dosya olarak indir">⬇ İndir</button><button type="button" id="cDel" title="Bu kodu sil">🗑️</button></div>
+          <div class="seg2"><button type="button" id="cAsk" title="Kodu NOVA'ya açıklat">✨ NOVA açıklasın</button><button type="button" id="cPub" title="Bu sayfayı internette yayınla" hidden>🚀 Yayınla</button><button type="button" id="cDl" title="Dosya olarak indir">⬇ İndir</button><button type="button" id="cDel" title="Bu kodu sil">🗑️</button></div>
         </div>
         <div class="ckeys" id="cKeys" aria-label="Kod tuşları"></div>
         <div class="cmain" id="cMain">
@@ -635,6 +648,22 @@ dialog::backdrop{background:#000a}
     <div id="acctDlgFields"></div>
     <div class="err" id="acctErr" role="alert"></div>
     <div class="row" style="justify-content:flex-end"><button class="btn" id="acctCancel" type="button">Vazgeç</button><button class="btn primary" id="acctOk" type="submit">Tamam</button></div>
+  </form>
+</dialog>
+<dialog id="siteDlg">
+  <form class="dlg af" id="siteForm">
+    <h2>🚀 Siteni yayınla</h2>
+    <p>Sayfan herkesin açabileceği bir linkte ücretsiz yayınlanır. Güvenlik için yayınlanan sitelerde form gönderme ve dışarıya veri gönderme kapalıdır; şifre, kart ya da kimlik bilgisi isteyen sayfalar yayınlanamaz.</p>
+    <div id="siteNeedLogin" class="publink" hidden style="background:#2a1a0b;border-color:#6a4a1f"><b>Yayınlamak için ücretsiz bir hesap gerekiyor.</b><button class="btn primary" type="button" id="siteLogin">Giriş yap / Kayıt ol</button></div>
+    <div id="siteFields">
+      <label>Site adresi<div class="adrrow"><span>nova-ai-tr.pages.dev/s/</span><input type="text" id="siteAdres" maxlength="40" placeholder="kedi-kafem" autocapitalize="off" autocomplete="off" spellcheck="false"></div></label>
+      <label style="margin-top:10px">Başlık <span class="muted" style="font-weight:400">(isteğe bağlı)</span><input type="text" id="siteBaslik" maxlength="80" placeholder="Kedi Kafem"></label>
+    </div>
+    <div class="err" id="siteErr" role="alert"></div>
+    <div class="publink" id="siteDone" hidden><span>✅ Siten yayında!</span><a id="siteLink" href="#" target="_blank" rel="noopener"></a><div class="row" style="gap:8px"><button class="btn" type="button" id="siteCopy">📋 Linki kopyala</button><a class="btn" id="siteOpen" target="_blank" rel="noopener" href="#">↗ Aç</a></div></div>
+    <div class="row" style="justify-content:flex-end"><button class="btn" type="button" id="siteCancel">Kapat</button><button class="btn primary" type="submit" id="siteSend">🚀 Yayınla</button></div>
+    <h2 style="font-size:17px;margin-top:6px">🌐 Sitelerim</h2>
+    <div class="sitelist" id="siteList"><small class="muted">Giriş yaptığında sitelerin burada görünür.</small></div>
   </form>
 </dialog>
 <dialog id="fbDlg">
@@ -790,7 +819,9 @@ function md(src){
   return String(src).split("```").map((part,i)=>{
     if(i%2===0) return mdText(part);
     const nl=part.indexOf("\n"); const code=(nl>=0?part.slice(nl+1):part).replace(/\n$/,"");
-    return `<pre><button class="cp" type="button">Kopyala</button><code>${esc(code)}</code></pre>`;
+    const lang=(nl>=0?part.slice(0,nl):"").trim().toLowerCase();
+    const isHtml=lang==="html"||(/^\s*(<!doctype html|<html)/i.test(code)&&code.length>80);
+    return `<pre>${isHtml?`<button class="pub" type="button" title="Bu sayfayı internette yayınla">🚀 Yayınla</button>`:""}<button class="cp" type="button">Kopyala</button><code>${esc(code)}</code></pre>`;
   }).join("");
 }
 const plain = s => String(s).replace(/\[\d{1,2}\]/g,"").replace(/```[\s\S]*?(```|$)/g," Kodu ekranda gösterdim. ").replace(/[#*`>_|]/g,"").replace(/\[([^\]]+)\]\([^)]+\)/g,"$1").replace(/^\s*[-•]\s+/gm,"").trim();
@@ -829,6 +860,7 @@ function setAi(el, text, streaming=false){
   // [1] gibi kaynak numaralarını tıklanabilir yap (kod bloklarının içine dokunmadan)
   if(src.length) html=html.split(/(<pre[\s\S]*?<\/pre>|<code>[\s\S]*?<\/code>)/).map((part,i)=>i%2?part:part.replace(/\[(\d{1,2})\]/g,(m,n)=>{ const s=src[+n-1]; return s?`<a class="cite" href="${esc(s.url)}" target="_blank" rel="noopener nofollow" title="${esc(s.title)}">${+n}</a>`:m; })).join("");
   t.innerHTML=html; t.classList.toggle("cursor",streaming); el._text=text;
+  if(!streaming) addSitePreviews(t);
   let box=el.querySelector(".srcs");
   if(src.length&&!streaming){
     if(!box){ box=document.createElement("div"); box.className="srcs"; el.querySelector(".txt").after(box); }
@@ -840,11 +872,28 @@ function setAi(el, text, streaming=false){
     try{ g.attachShadow({mode:"open"}).innerHTML=el._suggest; }catch(_){ g.remove(); }
   }
 }
+// Sohbette yazılan HTML sitelerin canlı önizlemesi (izole çerçevede); kod altta katlanır
+function addSitePreviews(t){
+  t.querySelectorAll("pre").forEach(pre=>{
+    if(!pre.querySelector(".pub")||pre.previousElementSibling&&pre.previousElementSibling.classList.contains("sprev")) return;
+    const code=pre.querySelector("code").textContent;
+    const box=document.createElement("div"); box.className="sprev";
+    box.innerHTML=`<div class="bar"><b>👁️ Önizleme</b><button type="button" class="pv-full">⛶ Büyüt</button><button type="button" class="pv-pub">🚀 Yayınla</button></div>`;
+    const f=document.createElement("iframe"); f.setAttribute("sandbox","allow-scripts allow-modals"); f.title="Site önizlemesi"; f.srcdoc=code; box.appendChild(f);
+    pre.before(box);
+    pre.classList.add("fold");
+    const tg=document.createElement("button"); tg.type="button"; tg.className="fold-t"; tg.textContent="</> Kodu göster"; pre.prepend(tg);
+    tg.onclick=()=>{ const o=pre.classList.toggle("fold"); tg.textContent=o?"</> Kodu göster":"</> Kodu gizle"; };
+    box.querySelector(".pv-pub").onclick=()=>openPublish(code,null);
+    box.querySelector(".pv-full").onclick=()=>{ const big=f.style.height==="85vh"; f.style.height=big?"":"85vh"; box.querySelector(".pv-full").textContent=big?"⛶ Büyüt":"↙ Küçült"; if(!big) box.scrollIntoView({behavior:"smooth",block:"start"}); };
+  });
+}
 function addNote(el, n){ const d=document.createElement("div"); d.className="note"+(n.kind==="learn"?" learn":""); d.textContent=n.text; el.querySelector(".notes").appendChild(d); }
 function scrollDown(force){ const near=logEl.scrollHeight-logEl.scrollTop-logEl.clientHeight<160; if(force||near) logEl.scrollTop=logEl.scrollHeight; }
 async function copy(text, btn){ try{ await navigator.clipboard.writeText(text); btn.textContent="Kopyalandı"; }catch(_){ btn.textContent="Kopyalanamadı"; } setTimeout(()=>btn.textContent="Kopyala",1800); }
 msgsEl.addEventListener("click",e=>{
   if(e.target.classList.contains("cp")) return copy(e.target.nextElementSibling.textContent, e.target);
+  if(e.target.classList.contains("pub")) return openPublish(e.target.parentElement.querySelector("code").textContent, null);
   const m=e.target.closest(".m"); if(!m) return;
   if(e.target.classList.contains("copy")) copy(m._text||"", e.target);
   if(e.target.classList.contains("say")){ stopSpeech(); speakQueue=[]; spokenUpTo=0; feedSpeech(m._text||"", true, true); }
@@ -1008,6 +1057,8 @@ async function send(text){ lastUserText=String(text||"");
     if(!/mesaj hakkın doldu/.test(answer)) reportError("sohbet", (e&&e.message)||"bilinmeyen");
   }
   if(!failed) reportGap(text, answer);
+  // "site yap ve yayınla / link ver" dendiyse: NOVA siteyi kendisi yayınlar ve linki sohbete koyar
+  if(!failed&&PUBLISH_RE.test(text)){ const blk=htmlBlock(answer); if(blk) autoPublish(blk, el); }
   setAi(el,answer,false); feedSpeech(me.raw||answer,true);
   me.chat.messages.push({role:"assistant", content:answer, notes:me.notes, sources:me.sources||[], ...(me.suggest?{suggest:me.suggest}:{})}); me.chat.updated=Date.now(); saveChats();
   active=null; busy=false; if(!speaking) mode="idle"; setStatus(speaking?"Konuşuyor…":idleText()); syncSend(); scrollDown();
@@ -1521,6 +1572,70 @@ window.addEventListener("pagehide",()=>{ if(account) flushChats(); });
 renderAccount();
 
 /* ---------- geri bildirim ---------- */
+/* ---------- NOVA ile site yayınla ---------- */
+const PUBLISH_RE=/(yayınla|yayinla|yayına al|yayina al|yayına koy|link(ini|i)? ver|linkini|bağlantı(sını)? ver|herkes(in)? (girebil|görebil|açabil)|paylaşılabilir|internete (koy|yükle|at))/i;
+function htmlBlock(text){ const parts=String(text).split("```"); for(let i=1;i<parts.length;i+=2){ const nl=parts[i].indexOf("\n"); const lang=(nl>=0?parts[i].slice(0,nl):"").trim().toLowerCase(); const code=nl>=0?parts[i].slice(nl+1):parts[i]; if(lang==="html"||/^\s*(<!doctype html|<html)/i.test(code)) return code.trim(); } return ""; }
+async function autoPublish(html, el){
+  if(!account){ openPublish(html,null); return; }
+  const box=document.createElement("div"); box.className="publink"; box.innerHTML="<span>⏳ Siteni yayınlıyorum…</span>"; el.querySelector(".tools").before(box); scrollDown();
+  const title=((html.match(/<title[^>]*>([^<]{1,80})/i)||[])[1]||"").trim();
+  let base=slugify(title)||"site"; if(base.length<3) base="site-"+base;
+  for(let deneme=0;deneme<4;deneme++){
+    const adres=deneme?`${base.slice(0,34)}-${Math.random().toString(36).slice(2,6)}`:base;
+    let r,d; try{ r=await fetch("/api/site/yayinla",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({adres,baslik:title,html})}); d=await r.json().catch(()=>({})); }catch(_){ box.innerHTML="<span>Bağlantı sorunu oldu; kodun üstündeki 🚀 Yayınla ile tekrar deneyebilirsin.</span>"; return; }
+    if(r.ok){
+      box.innerHTML=`<span>✅ Siten yayında! Bu linki herkes açabilir:</span><a href="${esc(d.link)}" target="_blank" rel="noopener">${esc(d.link)}</a><div class="row" style="gap:8px"><button class="btn" type="button">📋 Linki kopyala</button><a class="btn" href="${esc(d.link)}" target="_blank" rel="noopener">↗ Aç</a></div><small class="muted">Adresi değiştirmek ya da kaldırmak için: hesap menüsü → 🌐 Sitelerim</small>`;
+      box.querySelector("button").onclick=async()=>{ try{ await navigator.clipboard.writeText(d.link); toast("Link kopyalandı 📋"); }catch(_){} };
+      return;
+    }
+    if(d.error==="adres_dolu"||d.error==="adres_gecersiz") continue;
+    box.innerHTML=`<span>${d.error==="uygunsuz"?"🚫 Yayınlanamadı: "+esc(d.sebep||"Sayfa kurallara uymuyor."):esc(SITE_ERR[d.error]||"Yayınlanamadı, kodun üstündeki 🚀 Yayınla ile tekrar dene.")}</span>`; return;
+  }
+  box.innerHTML="<span>Uygun bir adres bulunamadı; kodun üstündeki 🚀 Yayınla ile kendin adres seçebilirsin.</span>";
+}
+let pubHtml="", pubCode=null;
+const SITE_ERR={adres_gecersiz:"Adres en az 3 karakter olmalı; sadece harf, rakam ve tire kullan.",adres_dolu:"Bu adres başkası tarafından alınmış, başka bir adres dene.",bos:"Yayınlanacak sayfa boş görünüyor.",buyuk:"Sayfa çok büyük (en fazla 200 KB).",limit:"Bugün çok fazla yayın yaptın, yarın tekrar dene.",cok_site:"En fazla 10 sitin olabilir. Yenisi için eskilerden birini kaldır.",askida:"Bu site şikâyet ya da yönetici kararıyla askıya alındı.",giris_yok:"Önce giriş yapmalısın.",db_yok:"Site yayınlama şu an kapalı."};
+const slugify=t=>String(t||"").replace(/[çÇ]/g,"c").replace(/[ğĞ]/g,"g").replace(/[ıIİ]/g,"i").replace(/[öÖ]/g,"o").replace(/[şŞ]/g,"s").replace(/[üÜ]/g,"u").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"").slice(0,40);
+function openPublish(html, codeObj){
+  pubHtml=String(html||""); pubCode=codeObj||null; app.classList.remove("drawer");
+  $("siteErr").textContent=""; $("siteDone").hidden=true; $("siteSend").disabled=false;
+  $("siteNeedLogin").hidden=!!account; $("siteFields").hidden=!account; $("siteSend").hidden=!account||!pubHtml;
+  const t=(pubHtml.match(/<title[^>]*>([^<]{1,80})/i)||[])[1]||"";
+  $("siteBaslik").value=t.trim(); $("siteAdres").value=(codeObj&&codeObj.site)||slugify(t)||"";
+  $("siteDlg").showModal(); loadMySites();
+}
+async function loadMySites(){
+  if(!account){ $("siteList").innerHTML=`<small class="muted">Giriş yaptığında sitelerin burada görünür.</small>`; return; }
+  try{ const r=await fetch("/api/site/benim",{cache:"no-store"}); const d=await r.json();
+    $("siteList").innerHTML=(d.siteler||[]).length?d.siteler.map(x=>`<div class="siterow"><div class="tx"><a href="/s/${esc(x.adres)}" target="_blank" rel="noopener">/s/${esc(x.adres)}</a><br><small>${esc(x.baslik||"")} · 👁️ ${x.goruntulenme}${x.aktif?"":" · ⏸️ askıda"}</small></div><button class="btn" type="button" data-kopya="${esc(x.adres)}">📋</button><button class="btn" type="button" data-kaldir="${esc(x.adres)}">🗑️</button></div>`).join(""):`<small class="muted">Henüz yayınlanmış sitin yok.</small>`;
+  }catch(_){}
+}
+$("siteList").addEventListener("click",async e=>{
+  const b=e.target.closest("button"); if(!b) return;
+  if(b.dataset.kopya){ try{ await navigator.clipboard.writeText(location.origin+"/s/"+b.dataset.kopya); toast("Link kopyalandı 📋"); }catch(_){} }
+  if(b.dataset.kaldir&&confirm(`/s/${b.dataset.kaldir} yayından kaldırılsın mı? Bu geri alınamaz.`)){ await fetch("/api/site/kaldir",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({adres:b.dataset.kaldir})}).catch(()=>{}); codes.forEach(c=>{ if(c.site===b.dataset.kaldir){ delete c.site; } }); saveCodes(); loadMySites(); }
+});
+$("siteAdres").addEventListener("input",()=>{ const v=$("siteAdres"), p=v.selectionStart, n=slugify(v.value.replace(/-$/,"x"))?v.value.toLowerCase().replace(/[^a-z0-9çğıöşü-]+/g,"-"):v.value; if(n!==v.value){ v.value=n; v.setSelectionRange(p,p); } });
+$("siteForm").onsubmit=async e=>{
+  e.preventDefault(); if(!account||!pubHtml) return;
+  const adres=slugify($("siteAdres").value); if(adres.length<3){ $("siteErr").textContent=SITE_ERR.adres_gecersiz; return; }
+  $("siteAdres").value=adres; $("siteErr").textContent=""; $("siteSend").disabled=true; $("siteSend").textContent="⏳ Kontrol ediliyor…";
+  try{
+    const r=await fetch("/api/site/yayinla",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({adres,baslik:$("siteBaslik").value,html:pubHtml})});
+    const d=await r.json().catch(()=>({}));
+    if(!r.ok){ $("siteErr").textContent=d.error==="uygunsuz"?"🚫 Yayınlanamadı: "+(d.sebep||"Sayfa kurallara uymuyor."):(SITE_ERR[d.error]||"Bir sorun oldu, tekrar dene."); return; }
+    $("siteLink").textContent=d.link; $("siteLink").href=$("siteOpen").href=d.link; $("siteDone").hidden=false;
+    if(pubCode){ pubCode.site=adres; saveCodes(); }
+    toast(d.guncellendi?"Siten güncellendi ✅":"Siten yayında 🚀"); loadMySites();
+  }catch(_){ $("siteErr").textContent="Bağlantı sorunu, tekrar dene."; }
+  finally{ $("siteSend").disabled=false; $("siteSend").textContent="🚀 Yayınla"; }
+};
+$("siteCopy").onclick=async()=>{ try{ await navigator.clipboard.writeText($("siteLink").href); toast("Link kopyalandı 📋"); }catch(_){} };
+$("siteCancel").onclick=()=>$("siteDlg").close();
+$("siteLogin").onclick=()=>{ $("siteDlg").close(); openAuth("kayit"); };
+$("aSites").onclick=()=>{ $("acctMenu").hidden=true; openPublish("", null); };
+$("cPub").onclick=()=>{ const c=curCode(); if(c) openPublish(getCodeText(), c); };
+
 function openFeedback(e){ if(e) e.preventDefault(); app.classList.remove("drawer"); $("fbErr").textContent=""; $("fbErr").className="err"; $("fbDlg").showModal(); setTimeout(()=>$("fbMsg").focus(),50); }
 $("fbLink").onclick=openFeedback; $("fbBtn").onclick=openFeedback;
 $("fbCancel").onclick=()=>$("fbDlg").close();
@@ -1916,6 +2031,7 @@ function loadCode(){
   $("cEx").innerHTML=`<option value="">📚 Örnekler</option>`+EXAMPLES[c.lang].map((x,i)=>`<option value="${i}">${esc(x[0])}</option>`).join("");
   $("cStdinBox").hidden=!(c.stdin||"").trim()&&!$("cInBtn").classList.contains("on");
   $("cInBtn").hidden=c.lang==="html"||c.lang==="sql";
+  $("cPub").hidden=c.lang!=="html";
   $("cMain").classList.toggle("html",c.lang==="html");
   const html=c.lang==="html";
   $("cPrev").hidden=!html; cOut.hidden=html; $("cOutTitle").textContent=html?"Önizleme":"Çıktı";
