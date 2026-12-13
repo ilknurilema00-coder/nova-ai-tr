@@ -1532,7 +1532,7 @@ function secure(res) {
   r.headers.set("x-content-type-options", "nosniff");
   r.headers.set("referrer-policy", "strict-origin-when-cross-origin");
   r.headers.set("x-frame-options", "SAMEORIGIN");
-  r.headers.set("permissions-policy", "camera=(), geolocation=(), microphone=(self), payment=()");
+  r.headers.set("permissions-policy", "camera=(self), geolocation=(), microphone=(self), payment=()");
   r.headers.set("strict-transport-security", "max-age=31536000");
   return r;
 }

@@ -17,7 +17,7 @@
 #hSay{position:absolute;left:50%;bottom:26px;transform:translateX(-50%);width:min(760px,92vw);text-align:center;z-index:4}
 #hSay .q{color:#8ea3c4;font-size:14px;min-height:1.4em}#hSay .a{margin-top:6px;font-size:17px;max-height:26vh;overflow:auto;background:#050c1ccc;border:1px solid #1b2c4a;border-radius:16px;padding:10px 14px;display:none;text-align:left;white-space:pre-wrap;user-select:text}
 #hSay form{display:flex;gap:8px;margin-top:8px}#hSay input{flex:1;font:inherit;background:#0a1426;border:1px solid #1b2c4a;color:#e9f1ff;border-radius:999px;padding:9px 14px}
-.hp{position:absolute;width:300px;background:linear-gradient(180deg,#0d2346e6,#081428e6);border:1px solid #2a5d93;border-radius:18px;box-shadow:0 0 26px #43d9ff33,inset 0 0 30px #43d9ff10;z-index:3;transition:box-shadow .2s,border-color .2s,transform .2s}
+.hp[hidden]{display:none}.hp{position:absolute;width:300px;background:linear-gradient(180deg,#0d2346e6,#081428e6);border:1px solid #2a5d93;border-radius:18px;box-shadow:0 0 26px #43d9ff33,inset 0 0 30px #43d9ff10;z-index:3;transition:box-shadow .2s,border-color .2s,transform .2s}
 .hp.focus{border-color:#43d9ff;box-shadow:0 0 40px #43d9ff88;transform:scale(1.03)}
 .hp.grab{border-color:#ffd27a;box-shadow:0 0 40px #ffd27a77}
 .hp h3{margin:0;padding:10px 14px;font:700 14px Sora,sans-serif;color:#9fe9ff;cursor:grab;border-bottom:1px solid #1b3a66;display:flex;justify-content:space-between}
@@ -37,7 +37,7 @@
   const root = document.createElement("div"); root.id = "holoMode"; root.hidden = true;
   root.innerHTML = `<canvas id="hCv"></canvas>
   <div id="hTop"><b>NOVA</b><span class="st" id="hState">Uykuda</span><span class="sp"></span><span id="hClock"></span>
-    <button id="hClap" type="button" title="Mikrofonla alkışı dinle">👏 Alkış</button><button id="hCamB" type="button" title="Kamerayla el kontrolü">📷 El</button><button id="hMic" type="button">🎤 Konuş</button><button id="hX" type="button">✕ Çık</button></div>
+    <button id="hPan" type="button">🪟 Paneller</button><button id="hClap" type="button" title="Mikrofonla alkışı dinle">👏 Alkış</button><button id="hCamB" type="button" title="Kamerayla el kontrolü">📷 El</button><button id="hMic" type="button">🎤 Konuş</button><button id="hX" type="button">✕ Çık</button></div>
   <div id="hSay"><div class="q" id="hQ">💤 Uyku modu · alkışla ya da küreye dokun, uyansın</div><div class="a" id="hA"></div>
     <form id="hF"><input id="hIn" placeholder="NOVA'ya yaz ya da 🎤 ile söyle…" autocomplete="off"><button type="submit">➤</button></form></div>
   <video id="hCam" playsinline muted hidden></video><div id="hCur"></div>
@@ -53,9 +53,9 @@
   ];
   for (const p of panels) {
     const el = document.createElement("section"); el.className = "hp"; el.dataset.id = p.id;
-    el.innerHTML = `<h3>${p.t}<span class="mu">⠿</span></h3><div class="bd"></div>`; root.appendChild(el); p.el = el; p.bd = el.querySelector(".bd");
+    el.hidden = true; el.innerHTML = `<h3>${p.t}<span><span class="mu">⠿</span> <span class="hcl" style="cursor:pointer;margin-left:6px">✕</span></span></h3><div class="bd"></div>`; root.appendChild(el); p.el = el; p.bd = el.querySelector(".bd");
   }
-  const place = () => { const W = innerWidth, H = innerHeight; for (const p of panels) if (!p.moved) { p.el.style.left = Math.min(W - p.el.offsetWidth - 8, p.x * W) + "px"; p.el.style.top = Math.min(H - 200, p.y * H + 40) + "px"; } };
+  const place = () => { const W = innerWidth, H = innerHeight; for (const p of panels) if (!p.moved && !p.el.hidden) { p.el.style.left = Math.min(W - p.el.offsetWidth - 8, p.x * W) + "px"; p.el.style.top = Math.min(H - 200, p.y * H + 40) + "px"; } };
   addEventListener("resize", () => { if (!root.hidden) place(); });
 
   // plan
@@ -95,7 +95,7 @@
   panels[3].bd.innerHTML = `<textarea id="hNote" rows="6" placeholder="Hızlı not… (bu tarayıcıda saklanır)"></textarea><button type="button" data-go="not">Defteri aç</button>`;
   try { $("hNote").value = localStorage.getItem("nova.holo.not") || ""; } catch { }
   $("hNote").addEventListener("input", e => { try { localStorage.setItem("nova.holo.not", e.target.value); } catch { } });
-  root.addEventListener("click", e => { const g = e.target.closest("[data-go]"); if (g) { close(); NOVA.view(g.dataset.go); } });
+  root.addEventListener("click", e => { const x = e.target.closest(".hcl"); if (x) { x.closest(".hp").hidden = true; return; } const g = e.target.closest("[data-go]"); if (g) { close(); NOVA.view(g.dataset.go); } });
 
   // ---------- sürükleme (fare / dokunma) ----------
   let drag = null;
@@ -157,14 +157,16 @@
     if (clapStream) { clapOff(); return; }
     try {
       clapStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
-      const ac = new AudioContext(), an = ac.createAnalyser(); an.fftSize = 1024; ac.createMediaStreamSource(clapStream).connect(an);
-      const buf = new Float32Array(an.fftSize); let floor = .01, last = 0, claps = [];
+      const ac = new AudioContext(); try { await ac.resume(); } catch { } const an = ac.createAnalyser(); an.fftSize = 1024; ac.createMediaStreamSource(clapStream).connect(an);
+      const buf = new Float32Array(an.fftSize); let floor = .01, prev = 0, last = 0;
       const loop = () => {
         clapRaf = requestAnimationFrame(loop); an.getFloatTimeDomainData(buf);
         let pk = 0, sum = 0; for (const v of buf) { const a = Math.abs(v); if (a > pk) pk = a; sum += v * v; } const rms = Math.sqrt(sum / buf.length);
         const now = performance.now();
-        if (pk > .35 && pk > floor * 8 && rms / pk < .35 && now - last > 120 && !(speechSynthesis && speechSynthesis.speaking)) { last = now; claps = claps.filter(c => now - c < 900); claps.push(now); if (!awake) wake(); }
-        floor = floor * .98 + rms * .02;
+        // alkış: ani ve kısa ses patlaması (önceki kareye ve ortam sesine göre birden yükselir)
+        if (ac.state === "suspended") ac.resume().catch(() => { });
+        if (pk > .12 && rms > floor * 5 && rms > prev * 2.5 && now - last > 400 && !(speechSynthesis && speechSynthesis.speaking)) { last = now; if (!awake) wake(); }
+        prev = rms; floor = floor * .97 + Math.min(rms, .05) * .03;
       };
       loop(); clapStream._ac = ac; $("hClap").classList.add("on"); $("hClap").textContent = "👏 Dinliyor";
     } catch { $("hQ").textContent = "Mikrofon izni verilmedi — küreye dokunarak uyandırabilirsin."; }
@@ -175,7 +177,7 @@
   // ---------- el takibi (MediaPipe, tarayıcıda) ----------
   let hand = null, camOn = false, camRaf = 0, focusI = -1, grabbed = null, hist = [], lastSwipe = 0;
   const cur = $("hCur"), vid = $("hCam");
-  function focusPanel(i) { focusI = (i + panels.length) % panels.length; panels.forEach((p, j) => p.el.classList.toggle("focus", j === focusI)); if (panels[focusI].id === "pz") renderMarket(); if (panels[focusI].id === "plan") renderPlan(); }
+  function focusPanel(i) { focusI = (i + panels.length) % panels.length; panels[focusI].el.hidden = false; place(); panels.forEach((p, j) => p.el.classList.toggle("focus", j === focusI)); if (panels[focusI].id === "pz") renderMarket(); if (panels[focusI].id === "plan") renderPlan(); }
   async function camStart() {
     if (camOn) { camStop(); return; }
     $("hCamB").textContent = "📷 Açılıyor…";
@@ -210,6 +212,7 @@
     if (!grabbed && hist.length > 3 && now - lastSwipe > 700) { const dx = hist[hist.length - 1][1] - hist[0][1]; if (Math.abs(dx) > innerWidth * .28) { lastSwipe = now; hist = []; focusPanel(focusI + (dx > 0 ? 1 : -1)); } }
   }
   $("hCamB").onclick = camStart;
+  $("hPan").onclick = () => { const anyOpen = panels.some(p => !p.el.hidden); panels.forEach(p => p.el.hidden = anyOpen); $("hPan").classList.toggle("on", !anyOpen); if (!anyOpen) { place(); renderPlan(); renderMarket(); } };
 
   // ---------- aç / kapat ----------
   let clockT = 0, mkT = 0;
@@ -218,6 +221,7 @@
     const tick = () => { $("hClock").textContent = new Date().toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" }); }; tick(); clockT = setInterval(tick, 10000);
     mkT = setInterval(() => { if (awake) renderMarket(); }, 60000);
     if (location.hash !== "#holo") history.replaceState(null, "", "#holo");
+    if (!clapStream) clapOn();
   }
   function close() { root.hidden = true; cancelAnimationFrame(raf); raf = 0; clearInterval(clockT); clearInterval(mkT); camStop(); clapOff(); try { rec && rec.abort(); } catch { } sleep(); if (location.hash === "#holo") history.replaceState(null, "", location.pathname); }
   addEventListener("resize", () => { if (!root.hidden) size(); });
