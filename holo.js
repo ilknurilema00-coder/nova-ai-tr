@@ -37,7 +37,7 @@
   const root = document.createElement("div"); root.id = "holoMode"; root.hidden = true;
   root.innerHTML = `<canvas id="hCv"></canvas>
   <div id="hTop"><b>NOVA</b><span class="st" id="hState">Uykuda</span><span class="sp"></span><span id="hClock"></span>
-    <button id="hPan" type="button">🪟 Paneller</button><button id="hClap" type="button" title="Mikrofonla alkışı dinle">👏 Alkış</button><button id="hCamB" type="button" title="Kamerayla el kontrolü">🖐️ Eller serbest</button><button id="hMic" type="button">🎤 Konuş</button><button id="hX" type="button">✕ Çık</button></div>
+    <button id="hPan" type="button">🪟 Paneller</button><button id="hHs" type="button" title="Kulaklık takılıyken aç">🎧 Kulaklık</button><button id="hClap" type="button" title="Mikrofonla alkışı dinle">👏 Alkış</button><button id="hCamB" type="button" title="Kamerayla el kontrolü">🖐️ Eller serbest</button><button id="hMic" type="button">🎤 Konuş</button><button id="hX" type="button">✕ Çık</button></div>
   <div id="hSay"><div class="q" id="hQ">💤 Uyku modu · alkışla ya da "NOVA" de, uyansın · uyanıkken parmak şıklat, uyusun</div><div class="a" id="hA"></div>
     <form id="hF"><input id="hIn" placeholder="NOVA'ya yaz ya da 🎤 ile söyle…" autocomplete="off"><button type="submit">➤</button></form></div>
   <video id="hCam" playsinline muted hidden></video><div id="hCur"></div>
@@ -98,16 +98,24 @@
   function playYT(id, title) { $("hMedia").innerHTML = `<iframe src="https://www.youtube-nocookie.com/embed/${id}?autoplay=1&rel=0" allow="autoplay; encrypted-media; fullscreen" allowfullscreen style="width:100%;height:100%;border:0"></iframe>`; $("hMediaT").innerHTML = esc(title || "") + ` · <a href="https://www.youtube.com/watch?v=${id}" target="_blank" rel="noopener" style="color:#43d9ff">YouTube'da aç</a>`; focusPanel(4); }
   function stopMedia() { $("hMedia").innerHTML = ""; $("hMediaT").textContent = ""; panels[4].el.hidden = true; }
   function openTab(url, label) {   // tarayıcı yeni sekmeyi engellerse tıklanabilir düğme göster
-    const w = window.open(url, "_blank", "noopener");
-    if (!w) { $("hQ").innerHTML = `Tarayıcı yeni sekmeyi engelledi → <a href="${esc(url)}" target="_blank" rel="noopener" style="color:#43d9ff;font-weight:700">▶ ${esc(label)}</a> (adres çubuğundan "açılır pencerelere her zaman izin ver" seçersen bir daha sormaz)`; }
+    let w = null; try { w = window.open(url, "_blank"); } catch { }
+    const A = $("hA"); A.style.display = "block";
+    A.innerHTML = `<a href="${esc(url)}" target="_blank" rel="noopener" style="display:inline-block;background:#1db954;color:#fff;font-weight:800;padding:10px 18px;border-radius:999px;text-decoration:none">▶ ${esc(label)}</a>` +
+      (w ? "" : `<div class="mu" style="margin-top:8px;color:#ffd27a">⚠️ Tarayıcı yeni sekmeyi engelledi. Düğmeye bas (ya da elinle sıkıştır-bırak). Bir daha sormaması için adres çubuğunun sağındaki 🚫 simgesine tıklayıp <b>"Her zaman izin ver"</b> seç.</div>`);
+    return !!w;
   }
   async function media(kind, q) {
     if (!q) { talkThen("Neyi açayım?"); return; }
-    if (kind === "muzik") { openTab("https://open.spotify.com/search/" + encodeURIComponent(q), "Spotify'da aç"); $("hA").style.display = "block"; $("hA").textContent = "🎵 Spotify'da \"" + q + "\" aranıyor… Çıkan listede ilk şarkıya bas."; talkThen(q + ", Spotify'da açıyorum."); return; }
+    if (kind === "muzik") {
+      const ok = openTab("https://open.spotify.com/search/" + encodeURIComponent(q), "Spotify'da aç: " + q);
+      if (ok) { talkThen(q + ", Spotify'da açtım."); return; }
+      try { const d = await (await fetch("/api/medya?tur=yt&q=" + encodeURIComponent(q + " şarkı"))).json(); if (d.youtube) { playYT(d.youtube, q); talkThen("Spotify açılamadı, şimdilik YouTube'dan çalıyorum."); return; } } catch { }
+      talkThen("Spotify düğmesine basarsan açılır."); return;
+    }
     setState("Arıyor…");
     try {
       const d = await (await fetch("/api/medya?tur=" + (kind === "dizi" ? "dizi" : "yt") + "&q=" + encodeURIComponent(q))).json();
-      if (d.netflix) { openTab(d.netflix, "Netflix'te aç"); talkThen(d.baslik + ", Netflix'te açıyorum."); }
+      if (d.netflix) { const ok = openTab(d.netflix, "Netflix'te aç: " + d.baslik); talkThen(ok ? d.baslik + ", Netflix'te açtım." : d.baslik + " Netflix'te var. Ekrandaki düğmeye bas."); }
       else if (d.youtube) { playYT(d.youtube, d.baslik || q); talkThen(kind === "dizi" ? (d.baslik || q) + " Netflix'te yok, YouTube'dan açtım." + (d.diger && d.diger.length ? " " + d.diger.map(x => x.ad).join(", ") + " platformunda da var." : "") : "Açtım."); }
       else talkThen("Bulamadım.");
     } catch { talkThen("Şu an açamadım."); }
@@ -147,7 +155,8 @@
 
   // ---------- uyku / uyanma / konuşma ----------
   const setState = s => { $("hState").textContent = s; };
-  let lastSpoken = "", wokeAt = 0, lastHeard = 0;
+  let lastSpoken = "", wokeAt = 0, lastHeard = 0, lastSnap = 0;
+  let headset = false; try { headset = localStorage.getItem("nova.holo.kulaklik") === "1"; } catch { }
   function talkThen(text) { say(text); }
   function afterSpeech() { }
 
@@ -197,7 +206,7 @@
   function isEcho(heard, strict) {
     const h = words(heard); if (!h.length) return true;
     const now = performance.now();
-    if (now - lastSpeakAt > 4000) return false;   // yankı sadece NOVA konuşurken / hemen sonra gelir; sonrası hep senin sözün
+    if (headset || now - lastSpeakAt > 4000) return false;   // yankı sadece NOVA konuşurken / hemen sonra gelir; sonrası hep senin sözün
     const sp = new Set(words(spokenLog.filter(x => now - x[0] < 30000).map(x => x[1]).join(" ") + " " + lastSpoken + " " + (NOVA.last() || "")));
     return h.filter(w => sp.has(w)).length / h.length >= (strict ? .34 : .5);
   }
@@ -211,7 +220,7 @@
       for (let i = ev.resultIndex; i < ev.results.length; i++) { const r = ev.results[i]; if (r.isFinal) fin += r[0].transcript; else it += r[0].transcript; }
       const heard = (fin + " " + it).trim(); if (!heard) return; lastHeard = performance.now();
       const talking = (speechSynthesis && speechSynthesis.speaking) || performance.now() - lastSpeakAt < 1500;
-      if (talking) { if (isEcho(heard, true) || words(heard).length < 3) return; stopTalking(); }   // gerçekten sen konuşuyorsan → NOVA susar
+      if (talking) { if (isEcho(heard, true) || words(heard).length < (headset ? 1 : 3)) return; stopTalking(); }   // gerçekten sen konuşuyorsan → NOVA susar
       else if (isEcho(heard)) return;
       if (awake) { setState("Seni dinliyorum…"); $("hQ").textContent = "🎤 " + (buf + fin + " " + it).trim(); }
       clearTimeout(doneT);
@@ -224,7 +233,7 @@
   }
   function stopRec() { noMic = false; try { rec && (rec.onend = null, rec.abort()); } catch { } recOn = false; }
   function handle(t) {
-    if (!awake) { const m = t.match(/(nova|uyan)/i); if (!m) return; wake(); const rest = t.slice(m.index + m[0].length).replace(/^\S*\s*/, "").trim(); if (words(rest).length >= 2) ask(rest); return; }
+    if (!awake) { wake(); const m = t.match(/^\s*(nova|uyan)\S*\s*/i); const rest = m ? t.slice(m[0].length) : t; if (words(rest).length >= 1 && !/^(nova|uyan)/i.test(rest.trim())) setTimeout(() => ask(rest), 900); return; }
     ask(t);
   }
   function listen() { noMic = false; startRec(); }
@@ -248,7 +257,7 @@
         if (cand && now - cand.t > 150) { const short = cand.min < cand.rms * .3; const c = cand; cand = null;
           if (short && now - lastHeard > 700) { last = now;
             if (!awake) wake();
-            else if (now - wokeAt > 2000) { panels.forEach(p => p.el.hidden = true); say("Görüşürüz."); sleep(); } } }
+            else if (now - wokeAt > 2500) { if (now - lastSnap > 200 && now - lastSnap < 900) { lastSnap = 0; panels.forEach(p => p.el.hidden = true); stopMedia(); say("Görüşürüz."); sleep(); } else lastSnap = now; } } }
         if (cand) cand.min = Math.min(cand.min, rms);
         else if (pk > .12 && rms > floor * 5 && rms > prev * 2.5 && now - last > 600 && !(speechSynthesis && speechSynthesis.speaking)) cand = { t: now, rms, min: rms };
         prev = rms; floor = floor * .97 + Math.min(rms, .05) * .03;
@@ -320,6 +329,10 @@
     if (!grabbed && !pinch && hist.length > 3 && now - lastSwipe > 800) { const dx = hist[hist.length - 1][1] - hist[0][1]; if (Math.abs(dx) > innerWidth * .2) { lastSwipe = now; hist = []; focusPanel(focusI + (dx > 0 ? 1 : -1)); } }
   }
   $("hCamB").onclick = camStart;
+  const syncHs = () => { $("hHs").classList.toggle("on", headset); $("hHs").textContent = headset ? "🎧 Kulaklık: açık" : "🎧 Kulaklık"; };
+  $("hHs").onclick = () => { headset = !headset; try { localStorage.setItem("nova.holo.kulaklik", headset ? "1" : "0"); } catch { } syncHs();
+    if (headset) { clapOff(); talkThen("Kulaklık modu açık."); } else { clapOn(); talkThen("Hoparlör modu."); } };
+  syncHs();
   $("hPan").onclick = () => { const anyOpen = panels.some(p => !p.el.hidden); panels.forEach(p => p.el.hidden = anyOpen); $("hPan").classList.toggle("on", !anyOpen); if (!anyOpen) { place(); renderPlan(); renderMarket(); } };
 
   // ---------- aç / kapat ----------
@@ -329,7 +342,7 @@
     const tick = () => { $("hClock").textContent = new Date().toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" }); }; tick(); clockT = setInterval(tick, 10000);
     mkT = setInterval(() => { if (awake) renderMarket(); }, 60000);
     if (location.hash !== "#holo") history.replaceState(null, "", "#holo");
-    if (!clapStream) clapOn();
+    if (!clapStream && !headset) clapOn();
     startRec();
   }
   function close() { root.hidden = true; cancelAnimationFrame(raf); raf = 0; clearInterval(clockT); clearInterval(mkT); camStop(); clapOff(); stopRec(); sleep(); if (location.hash === "#holo") history.replaceState(null, "", location.pathname); }
