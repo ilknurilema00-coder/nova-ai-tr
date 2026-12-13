@@ -55,6 +55,18 @@ button{font:inherit;color:#031024;font-weight:700;border:0;border-radius:10px;pa
 .wdays{display:flex;gap:8px;font-size:11.5px;color:var(--mute);margin-top:4px}
 .wdays span{flex:1;text-align:center}
 .note{color:var(--mute);font-size:12.5px;margin-top:10px}
+.geo{background:linear-gradient(135deg,#2a1a0b,#0a1426 65%);border:1px solid #6a4a1f;border-radius:20px;padding:18px;margin-bottom:12px}
+.geo h2 small{color:var(--mute);font-weight:500;font-size:13px}
+.tabs{display:flex;gap:6px;margin:6px 0 12px;flex-wrap:wrap}
+.tabs button{background:var(--panel2);color:var(--ink);border:1px solid var(--line);font-weight:600;padding:6px 12px}
+.tabs button.on{background:linear-gradient(180deg,#ffd27a,#ff9d3d);color:#2a1600;border-color:transparent}
+.geocols{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}
+.gl{display:flex;flex-direction:column;gap:7px}
+.gi{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;font-size:14px}
+.gi .bar{grid-column:1/-1;height:7px;border-radius:5px;background:var(--panel2);overflow:hidden}
+.gi .bar i{display:block;height:100%;background:linear-gradient(90deg,#ffd27a,#ff9d3d);border-radius:5px}
+.gi .bar.c i{background:linear-gradient(90deg,var(--holo),var(--holo2))}
+.gi b{text-align:right}
 .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px}
 h2{font-size:16px;margin:0 0 10px}
 table{width:100%;border-collapse:collapse;font-size:14px}
@@ -124,6 +136,7 @@ code{background:var(--panel2);padding:2px 6px;border-radius:6px}
         <div class="lbox k-yeni"><b id="lYeni">0</b><span>🆕 bugün <u>ilk kez</u> gelen</span></div>
         <div class="lbox k-don"><b id="lDonen">0</b><span>🔁 bugün <u>geri dönen</u></span></div>
         <div class="lbox"><b id="lHafta">0</b><span>👥 son 7 günde farklı kişi</span></div>
+        <div class="lbox k-4"><b id="lHDonen">0</b><span>🔁 son 7 günde <u>geri gelen</u> <span id="lHYuzde"></span></span></div>
       </div>
       <div class="ratio" id="lRatio"></div>
       <div class="legend"><span><em style="background:var(--holo)"></em>yeni</span><span><em style="background:#a27bff"></em>geri dönen</span><span id="lYuzde"></span></div>
@@ -142,6 +155,20 @@ code{background:var(--panel2);padding:2px 6px;border-radius:6px}
       <h2 style="margin-top:16px;font-size:15px">💜 En sadık hesaplar <small>(son 30 gün)</small></h2>
       <table><thead><tr><th>Ad</th><th>Giriş</th><th class="r">Kaç gün</th><th class="r">Son</th></tr></thead><tbody id="sadik"></tbody></table>
       <div class="note">ℹ️ Aynı kişi telefondan ve bilgisayardan girerse ya da tarayıcı verilerini silerse iki ayrı kişi sayılabilir. Hesaplı kullanıcılar için liste kesindir.</div>
+    </section>
+
+    <section class="geo">
+      <h2>📍 Nereden giriyorlar? <small>— yaklaşık konum</small></h2>
+      <div class="tabs" id="geoTabs">
+        <button type="button" data-k="simdi">🟢 Şu an</button>
+        <button type="button" data-k="bugun" class="on">📅 Bugün</button>
+        <button type="button" data-k="haftaSehir">🗓️ Son 7 gün</button>
+      </div>
+      <div class="geocols">
+        <div><h2 style="font-size:15px">🏙️ Şehirler</h2><div class="gl" id="geoSehir"></div></div>
+        <div><h2 style="font-size:15px">🌍 Ülkeler <small>(son 7 gün)</small></h2><div class="gl" id="geoUlke"></div></div>
+      </div>
+      <div class="note">ℹ️ Konum, bağlantının IP adresinden yaklaşık olarak bulunur; kimsenin GPS konumu alınmaz. Mobil internette operatör trafiği büyük şehirlerden (çoğunlukla İstanbul, Ankara, İzmir) geçirdiği için başka şehirdeki biri İstanbul görünebilir. VPN kullananlar başka ülkede görünür.</div>
     </section>
 
     <div class="cols">
@@ -234,8 +261,16 @@ async function load() {
     $("week").innerHTML = L.gunluk.map(g => `<div class="col" title="${g.gun}: ${g.yeni} yeni, ${g.donen} geri dönen"><div class="num">${g.toplam}</div><i class="y" style="height:${g.yeni / wmax * 100}%"></i><i class="d" style="height:${g.donen / wmax * 100}%;border-radius:${g.yeni ? 0 : "5px 5px 0 0"}"></i></div>`).join("");
     $("wdays").innerHTML = L.gunluk.map((g, i) => `<span>${i === 6 ? "Bugün" : GUN[new Date(g.gun + "T12:00:00Z").getUTCDay()] + " " + +g.gun.slice(8)}</span>`).join("");
     $("f1").textContent = L.hafta.birGun; $("f23").textContent = L.hafta.ikiUcGun; $("f4").textContent = L.hafta.dortPlus;
-    $("sadik").innerHTML = row(L.sadikUyeler.map(u => `<tr><td>${esc(u.display || u.login)}</td><td>${esc(u.login)}</td><td class="r"><b>${u.gun}</b></td><td class="r">${ago(u.son)}</td></tr>`), "Henüz hesaplı ziyaretçi yok", 4);
+    $("sadik").innerHTML = row(L.sadikUyeler.map(u => `<tr><td>${esc(u.display || u.login)}${u.city ? `<br><small style="color:var(--mute)">📍 ${esc(u.city)}</small>` : ""}</td><td>${esc(u.login)}</td><td class="r"><b>${u.gun}</b></td><td class="r">${ago(u.son)}</td></tr>`), "Henüz hesaplı ziyaretçi yok", 4);
   }
+
+  if (d.haftaDonen) {
+    const H = d.haftaDonen;
+    $("lHDonen").textContent = H.donen;
+    $("lHYuzde").textContent = H.toplam ? `(%${Math.round(H.donen / H.toplam * 100)})` : "";
+    $("lHDonen").parentElement.title = `Son 7 günde gelen ${H.toplam} kişiden ${H.donen} tanesi tekrar geldi (bu hafta 2+ gün gelen ya da önceki haftalarda da gelmiş olan). ${H.eski} kişi 7 günden önce de NOVA'ya gelmişti.`;
+  }
+  if (d.konum) { lastGeo = d.konum; drawGeo(); }
 
   const hours = Object.fromEntries(d.ziyaretci.saatlik.map(x => [+x.saat, x.n]));
   const nowH = +new Date().toLocaleString("en-GB", { timeZone: "Europe/Istanbul", hour: "2-digit", hour12: false });
@@ -244,7 +279,7 @@ async function load() {
   $("hours").innerHTML = Array.from({ length: 24 }, (_, h) => `<span>${h % 3 === 0 ? h : ""}</span>`).join("");
 
   $("sayfalar").innerHTML = row(d.aktif.sayfalar.map(p => `<tr><td>${esc(pageName(p.page))}</td><td class="r"><b>${p.n}</b></td></tr>`), "Şu an kimse yok", 2);
-  $("uyeler").innerHTML = row(d.aktif.uyeler.map(u => `<tr><td>${esc(u.display || u.login)}</td><td>${esc(pageName(u.page))}</td><td class="r">${ago(u.last)}</td></tr>`), "Şu an hesaplı kimse yok", 3);
+  $("uyeler").innerHTML = row(d.aktif.uyeler.map(u => `<tr><td>${esc(u.display || u.login)}${u.city ? `<br><small style="color:var(--mute)">📍 ${esc(u.city)}</small>` : ""}</td><td>${esc(pageName(u.page))}</td><td class="r">${ago(u.last)}</td></tr>`), "Şu an hesaplı kimse yok", 3);
   $("son").innerHTML = row(d.hesap.son.map(u => `<tr><td>${esc(u.display)}</td><td>${esc(u.login)}</td><td class="r">${ago(u.created)}</td></tr>`), "Henüz kayıt yok", 3);
   $("upd").textContent = "son güncelleme " + new Date().toLocaleTimeString("tr-TR", { timeZone: "Europe/Istanbul" }) + " · 15 sn'de bir yenilenir";
 }
@@ -293,6 +328,25 @@ $("adCopy").onclick = async () => { if (!curAd) return; try { await navigator.cl
 $("adSave").onclick = () => { if (!curAd) return; AC.toBlob(bl => { const a = document.createElement("a"); a.href = URL.createObjectURL(bl); a.download = "NOVA-reklam-" + new Date().toISOString().slice(0, 10) + ".png"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }, "image/png"); };
 (async () => { await document.fonts.ready; novaReklamBos(AC); })();
 loadAds();
+
+/* ---------- Konum ---------- */
+let lastGeo = null, geoKey = "bugun";
+let ULKE; try { ULKE = new Intl.DisplayNames(["tr"], { type: "region" }); } catch { ULKE = null; }
+const flag = c => /^[A-Z]{2}$/.test(c || "") ? String.fromCodePoint(...[...c].map(x => 127397 + x.charCodeAt(0))) : "🏳️";
+const ulkeAdi = c => { if (!c || c === "XX" || c === "T1") return "Bilinmiyor"; try { return ULKE ? ULKE.of(c) : c; } catch { return c; } };
+function geoList(el, rows, label, cls, empty) {
+  const max = Math.max(1, ...rows.map(r => r.n)), tot = rows.reduce((a, r) => a + r.n, 0);
+  $(el).innerHTML = rows.length ? rows.map(r => `<div class="gi"><span>${label(r)}</span><b>${r.n} <span style="color:var(--mute);font-weight:500;font-size:12px">%${Math.round(r.n / tot * 100)}</span></b><div class="bar ${cls}"><i style="width:${r.n / max * 100}%"></i></div></div>`).join("") : `<div class="empty">${empty}</div>`;
+}
+function drawGeo() {
+  if (!lastGeo) return;
+  const rows = lastGeo[geoKey] || [];
+  geoList("geoSehir", rows, r => `${flag(r.country)} ${esc(r.city || "Bilinmeyen şehir")}${r.country && r.country !== "TR" ? ` <span style="color:var(--mute)">(${esc(ulkeAdi(r.country))})</span>` : ""}${r.donen ? ` <span style="color:#c39bff;font-size:12px">· 🔁 ${r.donen} geri geldi</span>` : ""}`, "", geoKey === "simdi" ? "Şu an kimse yok" : "Henüz konum verisi yok");
+  geoList("geoUlke", lastGeo.haftaUlke || [], r => `${flag(r.country)} ${esc(ulkeAdi(r.country))}`, "c", "Henüz konum verisi yok");
+}
+document.querySelectorAll("#geoTabs button").forEach(b => b.onclick = () => {
+  geoKey = b.dataset.k; document.querySelectorAll("#geoTabs button").forEach(x => x.classList.toggle("on", x === b)); drawGeo();
+});
 
 $("yenile").onclick = load;
 load();

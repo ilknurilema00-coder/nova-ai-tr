@@ -1550,6 +1550,8 @@ async function presenceTable(db) {
   ]);
   // admin = 1: bu tarayıcıda yönetici hesabı bir kez bile açıldıysa, o tarayıcı istatistiklere hiç girmez
   try { await db.prepare("ALTER TABLE presence ADD COLUMN admin INTEGER NOT NULL DEFAULT 0").run(); } catch {} // sütun zaten varsa sorun değil
+  // Konum: Cloudflare'ın IP'den bulduğu YAKLAŞIK ülke/şehir. IP adresinin kendisi saklanmaz.
+  for (const c of ["country", "region", "city"]) { try { await db.prepare(`ALTER TABLE presence ADD COLUMN ${c} TEXT`).run(); } catch {} }
   await db.prepare("CREATE TABLE IF NOT EXISTS visits (vid TEXT NOT NULL, day TEXT NOT NULL, PRIMARY KEY (vid, day))").run();
   // Bu tablo yeni kurulduysa, eski kayıtlardan ilk ve son geliş günlerini doldur (bir kez çalışır)
   const has = await db.prepare("SELECT 1 FROM visits LIMIT 1").first();
@@ -1570,12 +1572,15 @@ async function heartbeat(request, env, url) {
   const page = clean(b.p, 80).replace(/[^\w\-\/.]/g, "") || "/";
   const user = await currentUser(request, env).catch(() => null);
   const isAdmin = !!(user && adminLogins(env).includes(user.login));
+  const cf = request.cf || {};
+  const g = v => (typeof v === "string" && v.trim() ? v.trim().slice(0, 60) : null);
+  const geo = { country: g(cf.country), region: g(cf.region), city: g(cf.city) };
   const db = env.NOVA_DB;
   await presenceTable(db);
   const now = Date.now();
   await db.batch([
-    db.prepare("INSERT INTO presence (vid, user_id, page, first, last, admin) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(vid) DO UPDATE SET user_id = excluded.user_id, page = excluded.page, last = excluded.last, admin = MAX(presence.admin, excluded.admin)")
-      .bind(vid, user ? user.id : null, page, now, now, isAdmin ? 1 : 0),
+    db.prepare("INSERT INTO presence (vid, user_id, page, first, last, admin, country, region, city) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(vid) DO UPDATE SET user_id = excluded.user_id, page = excluded.page, last = excluded.last, admin = MAX(presence.admin, excluded.admin), country = COALESCE(excluded.country, presence.country), region = COALESCE(excluded.region, presence.region), city = COALESCE(excluded.city, presence.city)")
+      .bind(vid, user ? user.id : null, page, now, now, isAdmin ? 1 : 0, geo.country, geo.region, geo.city),
     db.prepare("INSERT OR IGNORE INTO visits (vid, day) VALUES (?, ?)").bind(vid, today()), // günde bir satır
   ]);
   if (Math.random() < 0.01) await db.batch([
@@ -1620,7 +1625,7 @@ async function adminStats(request, env) {
     q(`SELECT COALESCE(SUM(n),0) AS mesaj, COUNT(*) AS kisi FROM counters WHERE key LIKE ? AND expires > ? AND key <> ? AND key NOT IN (SELECT 'rl:' || ? || ':u:' || id FROM users WHERE login IN (${ph}))`, `rl:${day}:%`, now, `rl:${day}:${myIp}`, day, ...admins),
     q(`SELECT COUNT(*) AS toplam FROM chats WHERE user_id NOT IN (${ADM})`, ...admins),
     q(`SELECT display, login, created FROM users WHERE login NOT IN (${ph}) ORDER BY created DESC LIMIT 10`, ...admins),
-    q(`SELECT u.display, u.login, p.page, p.last FROM presence p JOIN users u ON u.id = p.user_id WHERE p.last > ? AND p.admin = 0 AND u.login NOT IN (${ph}) ORDER BY p.last DESC LIMIT 30`, on, ...admins),
+    q(`SELECT u.display, u.login, p.page, p.last, p.city, p.country FROM presence p JOIN users u ON u.id = p.user_id WHERE p.last > ? AND p.admin = 0 AND u.login NOT IN (${ph}) ORDER BY p.last DESC LIMIT 30`, on, ...admins),
     q(`SELECT strftime('%H', last / 1000, 'unixepoch', '+3 hours') AS saat, COUNT(*) AS n FROM presence WHERE last > ? AND ${P} GROUP BY saat`, dayStart, ...admins),
     // --- YENİ Mİ, GERİ DÖNEN Mİ? ---
     // 9: son 7 gün, gün gün: toplam / yeni (o gün ilk kez gelen) / geri dönen
@@ -1632,12 +1637,28 @@ async function adminStats(request, env) {
     q(`SELECT COUNT(*) AS toplam, COALESCE(SUM(n = 1),0) AS bir, COALESCE(SUM(n BETWEEN 2 AND 3),0) AS ikiuc, COALESCE(SUM(n >= 4),0) AS dort
        FROM (SELECT vs.vid, COUNT(*) AS n FROM visits vs JOIN presence p ON p.vid = vs.vid WHERE vs.day >= ? AND ${P} GROUP BY vs.vid)`, day7, ...admins),
     // 11: en sadık hesaplar (son 30 günde kaç farklı gün geldiler)
-    q(`SELECT u.display, u.login, COUNT(DISTINCT vs.day) AS gun, MAX(p.last) AS son
+    q(`SELECT u.display, u.login, COUNT(DISTINCT vs.day) AS gun, MAX(p.last) AS son, MAX(p.city) AS city, MAX(p.country) AS country
        FROM visits vs JOIN presence p ON p.vid = vs.vid JOIN users u ON u.id = p.user_id
        WHERE vs.day >= ? AND p.admin = 0 AND u.login NOT IN (${ph}) GROUP BY u.id ORDER BY gun DESC, son DESC LIMIT 10`, day30, ...admins),
     // 12: bugün gelenlerden kaçı daha önce de gelmişti
     q(`SELECT COUNT(*) AS bugun, COALESCE(SUM(EXISTS (SELECT 1 FROM visits o WHERE o.vid = vs.vid AND o.day < ?)),0) AS donen
        FROM visits vs JOIN presence p ON p.vid = vs.vid WHERE vs.day = ? AND ${P}`, day, day, ...admins),
+    // --- KONUM (yaklaşık, IP'den) ---
+    // 13: şu an aktif olanlar şehir şehir
+    q(`SELECT country, city, COUNT(*) AS n FROM presence WHERE last > ? AND ${P} GROUP BY country, city ORDER BY n DESC LIMIT 15`, on, ...admins),
+    // 14: bugün gelenler şehir şehir
+    q(`SELECT country, city, COUNT(*) AS n FROM presence WHERE last > ? AND ${P} GROUP BY country, city ORDER BY n DESC LIMIT 20`, dayStart, ...admins),
+    // 15: son 7 gün ülke ülke
+    q(`SELECT country, COUNT(*) AS n FROM presence WHERE last > ? AND ${P} GROUP BY country ORDER BY n DESC LIMIT 15`, d7, ...admins),
+    // 16: son 7 gün şehir şehir (n = farklı kişi, donen = bunlardan geri gelen)
+    q(`WITH w AS (SELECT vs.vid, COUNT(*) AS k, (SELECT MIN(day) FROM visits o WHERE o.vid = vs.vid) AS d0
+                  FROM visits vs JOIN presence p ON p.vid = vs.vid WHERE vs.day >= ? AND ${P} GROUP BY vs.vid)
+       SELECT p.country, p.city, COUNT(*) AS n, COALESCE(SUM(w.k >= 2 OR w.d0 < ?),0) AS donen
+       FROM w JOIN presence p ON p.vid = w.vid GROUP BY p.country, p.city ORDER BY n DESC LIMIT 20`, day7, ...admins, day7),
+    // 17: SON 7 GÜNDE GERİ GELENLER: bu hafta en az 2 farklı gün gelen ya da daha önceki haftalarda da gelmiş olan
+    q(`SELECT COUNT(*) AS toplam, COALESCE(SUM(k >= 2 OR d0 < ?),0) AS donen, COALESCE(SUM(d0 < ?),0) AS eski
+       FROM (SELECT vs.vid, COUNT(*) AS k, (SELECT MIN(day) FROM visits o WHERE o.vid = vs.vid) AS d0
+             FROM visits vs JOIN presence p ON p.vid = vs.vid WHERE vs.day >= ? AND ${P} GROUP BY vs.vid)`, day7, day7, day7, ...admins),
   ]);
   const one = i => (res[i].results || [])[0] || {};
   const all = i => res[i].results || [];
@@ -1657,6 +1678,8 @@ async function adminStats(request, env) {
       gunluk,
       sadikUyeler: all(11),
     },
+    konum: { simdi: all(13), bugun: all(14), haftaUlke: all(15), haftaSehir: all(16) },
+    haftaDonen: { toplam: one(17).toplam || 0, donen: one(17).donen || 0, eski: one(17).eski || 0 },
   });
 }
 
