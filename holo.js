@@ -125,11 +125,13 @@
 
   // ---------- uyku / uyanma / konuşma ----------
   const setState = s => { $("hState").textContent = s; };
-  function talkThen(text) { say(text); afterSpeech(); }
-  function afterSpeech() { clearInterval(afterSpeech.t); let quiet = 0; afterSpeech.t = setInterval(() => { const sp = speechSynthesis && (speechSynthesis.speaking || speechSynthesis.pending); quiet = sp ? 0 : quiet + 1; if (quiet >= 3) { clearInterval(afterSpeech.t); if (awake && !root.hidden) listen(); } }, 250); }
-  function say(text) { try { if (!speechSynthesis) return; const u = new SpeechSynthesisUtterance(text); u.lang = "tr-TR"; const v = speechSynthesis.getVoices().find(v => /^tr/i.test(v.lang)); if (v) u.voice = v; speechSynthesis.speak(u); } catch { } }
-  function wake() { if (awake) return; awake = true; setState("Uyanık"); $("hQ").textContent = "Efendim? Sor, dinliyorum."; talkThen("Efendim?"); }
-  function sleep() { awake = false; clearInterval(afterSpeech.t); clearTimeout(listen.r); try { rec && rec.abort(); } catch { } setState("Uykuda"); $("hQ").textContent = "💤 Uyku modu · alkışla ya da küreye dokun, uyansın"; try { speechSynthesis.cancel(); } catch { } }
+  let lastSpoken = "";
+  function talkThen(text) { say(text); }
+  function afterSpeech() { }
+
+  function say(text) { lastSpoken = text; try { if (!speechSynthesis) return; const u = new SpeechSynthesisUtterance(text); u.lang = "tr-TR"; const v = speechSynthesis.getVoices().find(v => /^tr/i.test(v.lang)); if (v) u.voice = v; speechSynthesis.speak(u); } catch { } }
+  function wake() { if (awake) return; awake = true; setState("Uyanık"); $("hQ").textContent = "Efendim? Sor, dinliyorum."; talkThen("Efendim?"); startRec(); }
+  function sleep() { awake = false; try { speechSynthesis.cancel(); NOVA.stop(); } catch { } setState("Uykuda"); $("hQ").textContent = "💤 Uyku modu · alkışla ya da \"NOVA\" de, uyansın"; }
   async function ask(text) {
     text = String(text || "").trim(); if (!text) return;
     if (/^(uyu|uyku moduna geç|iyi geceler)\b/i.test(text)) { say("İyi geceler."); sleep(); return; }
@@ -142,23 +144,44 @@
     if (pid && /(aç|göster|getir)/.test(low)) { focusPanel(panels.findIndex(p => p.id === pid)); talkThen("Açtım."); return; }
     wake(); $("hQ").textContent = "Sen: " + text; const A = $("hA"); A.style.display = "block"; A.textContent = "…"; setState("Düşünüyor…");
     try { await NOVA.send(text); } catch { }
-    A.textContent = NOVA.last() || "Şu an cevap veremedim."; setState("Uyanık"); setTimeout(afterSpeech, 600);
+    A.textContent = NOVA.last() || "Şu an cevap veremedim."; setState("Uyanık");
   }
   $("hF").addEventListener("submit", e => { e.preventDefault(); const v = $("hIn").value; $("hIn").value = ""; ask(v); });
-  const SR = window.SpeechRecognition || window.webkitSpeechRecognition; let rec = null;
-  let listening = false;
-  function listen() {
-    if (!SR) { $("hIn").focus(); return; }
-    if (listening || (speechSynthesis && speechSynthesis.speaking)) return;
-    try { rec && rec.abort(); } catch { }
-    rec = new SR(); rec.lang = "tr-TR"; rec.interimResults = true; let fin = "";
-    rec.onresult = ev => { let it = ""; for (let i = ev.resultIndex; i < ev.results.length; i++) { const r = ev.results[i]; if (r.isFinal) fin += r[0].transcript; else it += r[0].transcript; } $("hQ").textContent = "🎤 " + (fin + it); };
-    rec.onstart = () => { listening = true; $("hMic").classList.add("on"); setState("Dinliyorum… 🎤"); $("hQ").textContent = "🎤 Dinliyorum, konuş…"; };
-    rec.onerror = ev => { if (ev.error === "not-allowed") $("hQ").textContent = "Mikrofon izni yok — adres çubuğundaki 🔒 simgesinden izin ver."; };
-    rec.onend = () => { listening = false; $("hMic").classList.remove("on"); if (fin.trim()) ask(fin); else if (awake && !root.hidden) { setState("Uyanık"); clearTimeout(listen.r); listen.r = setTimeout(listen, 400); } };
+  // ---------- SÜREKLİ DİNLEME: Holo Mod açıkken mikrofon hep açık; sen konuşunca NOVA susar ve seni dinler ----------
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition; let rec = null, recOn = false, noMic = false, buf = "", doneT = 0;
+  const words = t => t.toLocaleLowerCase("tr").replace(/[^\p{L}\p{N} ]/gu, " ").split(/\s+/).filter(w => w.length > 2);
+  function isEcho(heard) {   // NOVA'nın kendi sesi hoparlörden mikrofona geldiyse onu kullanıcı sanma
+    const h = words(heard); if (!h.length) return true;
+    const sp = new Set(words(lastSpoken + " " + (NOVA.last() || "")));
+    return h.filter(w => sp.has(w)).length / h.length >= .6;
+  }
+  function stopTalking() { try { NOVA.stop(); } catch { } try { speechSynthesis.cancel(); } catch { } }
+  function startRec() {
+    if (!SR || recOn || noMic || root.hidden) return;
+    rec = new SR(); rec.lang = "tr-TR"; rec.continuous = true; rec.interimResults = true;
+    rec.onstart = () => { recOn = true; $("hMic").classList.add("on"); $("hMic").textContent = "🎤 Dinliyor"; };
+    rec.onresult = ev => {
+      let fin = "", it = "";
+      for (let i = ev.resultIndex; i < ev.results.length; i++) { const r = ev.results[i]; if (r.isFinal) fin += r[0].transcript; else it += r[0].transcript; }
+      const heard = (fin + " " + it).trim(); if (!heard) return;
+      const talking = speechSynthesis && speechSynthesis.speaking;
+      if (talking) { if (isEcho(heard) || words(heard).length < 2) return; stopTalking(); }   // sen konuşmaya başladın → NOVA susar
+      if (awake) { setState("Seni dinliyorum…"); $("hQ").textContent = "🎤 " + (buf + fin + " " + it).trim(); }
+      clearTimeout(doneT);
+      if (fin.trim()) buf += fin.trim() + " ";
+      doneT = setTimeout(() => { const t = buf.trim(); buf = ""; if (t) handle(t); }, fin.trim() ? 800 : 1600);   // kısa bir sessizlik = cümle bitti
+    };
+    rec.onerror = ev => { if (ev.error === "not-allowed" || ev.error === "service-not-allowed") { noMic = true; $("hQ").textContent = "Mikrofon izni yok — adres çubuğundaki 🔒 simgesinden mikrofona izin ver, sonra 🎤 düğmesine bas."; } };
+    rec.onend = () => { recOn = false; $("hMic").classList.remove("on"); $("hMic").textContent = "🎤 Konuş"; if (!root.hidden && !noMic) setTimeout(startRec, 200); };   // Chrome arada kapatır; hemen yeniden aç
     try { rec.start(); } catch { }
   }
-  $("hMic").onclick = () => { wake(); listen(); };
+  function stopRec() { noMic = false; try { rec && (rec.onend = null, rec.abort()); } catch { } recOn = false; }
+  function handle(t) {
+    if (!awake) { const m = t.match(/(nova|uyan)/i); if (!m) return; wake(); const rest = t.slice(m.index + m[0].length).replace(/^\S*\s*/, "").trim(); if (words(rest).length >= 2) ask(rest); return; }
+    ask(t);
+  }
+  function listen() { noMic = false; startRec(); }
+  $("hMic").onclick = () => { wake(); noMic = false; startRec(); };
 
   // ---------- alkış algılama (mikrofon) ----------
   let clapStream = null, clapRaf = 0;
@@ -240,8 +263,9 @@
     mkT = setInterval(() => { if (awake) renderMarket(); }, 60000);
     if (location.hash !== "#holo") history.replaceState(null, "", "#holo");
     if (!clapStream) clapOn();
+    startRec();
   }
-  function close() { root.hidden = true; cancelAnimationFrame(raf); raf = 0; clearInterval(clockT); clearInterval(mkT); camStop(); clapOff(); try { rec && rec.abort(); } catch { } sleep(); if (location.hash === "#holo") history.replaceState(null, "", location.pathname); }
+  function close() { root.hidden = true; cancelAnimationFrame(raf); raf = 0; clearInterval(clockT); clearInterval(mkT); camStop(); clapOff(); stopRec(); sleep(); if (location.hash === "#holo") history.replaceState(null, "", location.pathname); }
   addEventListener("resize", () => { if (!root.hidden) size(); });
   btn.onclick = open; $("hX").onclick = close;
   addEventListener("keydown", e => { if (e.key === "Escape" && !root.hidden) close(); });
