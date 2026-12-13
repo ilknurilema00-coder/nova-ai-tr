@@ -82,6 +82,10 @@ main{display:flex;flex-direction:column;height:100%;min-height:0;position:relati
 .chips{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;max-width:760px;margin:0 auto}
 .chips button{border:1px solid var(--line);background:var(--panel);border-radius:999px;padding:10px 16px;font-size:14.5px;color:#d5e3fa}
 .chips button:hover{border-color:var(--holo);color:var(--ink)}
+.tryhint{text-align:center;color:var(--mute);font-size:14px;margin:4px 0 10px}.tryhint b{color:var(--holo)}
+.chips button:first-child{border-color:var(--holo);animation:chipPulse 2.4s ease-in-out 3}
+@keyframes chipPulse{0%,100%{box-shadow:0 0 0 0 #43d9ff00}50%{box-shadow:0 0 0 6px #43d9ff33}}
+@media (prefers-reduced-motion:reduce){.chips button:first-child{animation:none}}
 #log{flex:1;overflow:auto;padding:8px max(4vw,16px) 24px;scroll-behavior:smooth}
 .empty #log{flex:0}
 .msgs{max-width:780px;margin:0 auto;display:flex;flex-direction:column;gap:18px}
@@ -460,11 +464,12 @@ dialog::backdrop{background:#000a}
     <div class="hero">
       <h1>Merhaba, ben NOVA.</h1>
       <p>Soru sor, birlikte plan yapalım, kod yazalım ya da sadece sohbet edelim. Bana kalıcı bir şey öğretmek istersen "artık…" diye başlaman yeter.</p>
+      <div class="tryhint">👇 <b>Hemen dene</b> — birine dokun, NOVA cevaplasın</div>
       <div class="chips" id="chips">
-        <button type="button">Bana bu hafta için detaylı bir çalışma planı yap</button>
-        <button type="button">Python'da liste ile sözlük farkı nedir?</button>
-        <button type="button">Atatürk'ün gençliğe verdiği önemi anlat</button>
-        <button type="button">Bana motivasyon verecek kısa bir konuşma yap</button>
+        <button type="button" data-q="Bana bu hafta için detaylı bir çalışma planı yap">📚 Bu hafta için çalışma planı yap</button>
+        <button type="button" data-q="Bugün dolar, euro ve gram altın kaç TL?">💵 Dolar ve altın bugün kaç TL?</button>
+        <button type="button" data-q="Python'da liste ile sözlük farkı nedir? Kısa örnekle anlat.">🐍 Python'da liste ve sözlük farkı</button>
+        <button type="button" data-q="Bana motivasyon verecek kısa bir konuşma yap">💪 Bana motivasyon ver</button>
       </div>
       <section class="promo" aria-labelledby="tanitim">
         <h2 id="tanitim">✨ NOVA kendini tanıtsın</h2>
@@ -1085,7 +1090,27 @@ function syncSend(){
 input.addEventListener("input",()=>{ autosize(); syncSend(); if(input.value) stopSpeech(); });
 input.addEventListener("keydown",e=>{ if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing){ e.preventDefault(); if(input.value.trim()) send(input.value); } });
 $("form").addEventListener("submit",e=>{ e.preventDefault(); if(input.value.trim()) send(input.value); else if(busy) cancelActive(); });
-$("chips").addEventListener("click",e=>{ const b=e.target.closest("button"); if(b) send(b.textContent); });
+// Örnek sorular: her açılışta NOVA'nın farklı yeteneklerini gösteren 4 soru (havuzdan karışık)
+const TRY_POOL=[
+  ["📚 Bu hafta için çalışma planı yap","Bana bu hafta için detaylı bir çalışma planı yap"],
+  ["🎯 KPSS'ye 3 ayda nasıl hazırlanırım?","KPSS'ye 3 ayda nasıl hazırlanırım? Gün gün program öner."],
+  ["💵 Dolar ve altın bugün kaç TL?","Bugün dolar, euro ve gram altın kaç TL?"],
+  ["🌤️ İstanbul'da bugün hava nasıl?","İstanbul'da bugün hava nasıl?"],
+  ["📰 Bugünün önemli haberleri","Bugün Türkiye'de öne çıkan haberler neler?"],
+  ["🐍 Python'da liste ve sözlük farkı","Python'da liste ile sözlük farkı nedir? Kısa örnekle anlat."],
+  ["🌐 Bana bir site yap ve yayınla","Kedi kafem için tek sayfalık şık bir tanıtım sitesi yap ve yayınla"],
+  ["🧮 Bir matematik sorusu çöz","x² - 5x + 6 = 0 denklemini adım adım çöz"],
+  ["✍️ Bana bir dilekçe yaz","Okul müdürlüğüne izin dilekçesi yaz"],
+  ["🇬🇧 İngilizce pratik yapalım","Benimle İngilizce basit bir sohbet pratiği yap, hatalarımı düzelt"],
+  ["💡 Bana bir iş fikri ver","Sermayesiz başlanabilecek 3 online iş fikri ver"],
+  ["💪 Bana motivasyon ver","Bana motivasyon verecek kısa bir konuşma yap"],
+  ["🇹🇷 Atatürk'ün gençliğe önemi","Atatürk'ün gençliğe verdiği önemi anlat"],
+  ["🍳 Akşam ne pişireyim?","Evde olan malzemelerle akşam yemeği için 3 pratik tarif öner"],
+];
+(()=>{ const pick=[...TRY_POOL].sort(()=>Math.random()-.5).slice(0,4); $("chips").innerHTML=pick.map(([l,q])=>`<button type="button" data-q="${esc(q)}">${esc(l)}</button>`).join(""); })();
+$("chips").addEventListener("click",e=>{ const b=e.target.closest("button"); if(b) send(b.dataset.q||b.textContent); });
+// Linkle gelen hazır soru: nova-ai-tr.pages.dev/?soru=dolar+kaç → kutuya yazılır, kullanıcı tek dokunuşla gönderir
+(()=>{ try{ const q=new URLSearchParams(location.search).get("soru"); if(q&&q.trim()){ input.value=q.trim().slice(0,300); autosize(); syncSend(); setTimeout(()=>input.focus(),300); history.replaceState(null,"",location.pathname); } }catch(_){ } })();
 
 /* ---------- mikrofon: tarayıcının ses tanıması (Chrome / Edge) ---------- */
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
