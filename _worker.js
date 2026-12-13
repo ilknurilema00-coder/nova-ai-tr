@@ -1635,7 +1635,7 @@ async function adminStats(request, env) {
     q(`SELECT COALESCE(SUM(n),0) AS mesaj, COUNT(*) AS kisi FROM counters WHERE key LIKE ? AND expires > ? AND key <> ? AND key NOT IN (SELECT 'rl:' || ? || ':u:' || id FROM users WHERE login IN (${ph}))`, `rl:${day}:%`, now, `rl:${day}:${myIp}`, day, ...admins),
     q(`SELECT COUNT(*) AS toplam FROM chats WHERE user_id NOT IN (${ADM})`, ...admins),
     q(`SELECT display, login, created FROM users WHERE login NOT IN (${ph}) ORDER BY created DESC LIMIT 10`, ...admins),
-    q(`SELECT u.display, u.login, p.page, p.last, p.city, p.country FROM presence p JOIN users u ON u.id = p.user_id WHERE p.last > ? AND p.admin = 0 AND u.login NOT IN (${ph}) ORDER BY p.last DESC LIMIT 30`, on, ...admins),
+    q(`SELECT u.display, u.login, p.page, p.last, p.city, p.region, p.country FROM presence p JOIN users u ON u.id = p.user_id WHERE p.last > ? AND p.admin = 0 AND u.login NOT IN (${ph}) ORDER BY p.last DESC LIMIT 30`, on, ...admins),
     q(`SELECT strftime('%H', last / 1000, 'unixepoch', '+3 hours') AS saat, COUNT(*) AS n FROM presence WHERE last > ? AND ${P} GROUP BY saat`, dayStart, ...admins),
     // --- YENİ Mİ, GERİ DÖNEN Mİ? ---
     // 9: son 7 gün, gün gün: toplam / yeni (o gün ilk kez gelen) / geri dönen
@@ -1647,7 +1647,7 @@ async function adminStats(request, env) {
     q(`SELECT COUNT(*) AS toplam, COALESCE(SUM(n = 1),0) AS bir, COALESCE(SUM(n BETWEEN 2 AND 3),0) AS ikiuc, COALESCE(SUM(n >= 4),0) AS dort
        FROM (SELECT vs.vid, COUNT(*) AS n FROM visits vs JOIN presence p ON p.vid = vs.vid WHERE vs.day >= ? AND ${P} GROUP BY vs.vid)`, day7, ...admins),
     // 11: en sadık hesaplar (son 30 günde kaç farklı gün geldiler)
-    q(`SELECT u.display, u.login, COUNT(DISTINCT vs.day) AS gun, MAX(p.last) AS son, MAX(p.city) AS city, MAX(p.country) AS country
+    q(`SELECT u.display, u.login, COUNT(DISTINCT vs.day) AS gun, MAX(p.last) AS son, MAX(p.city) AS city, MAX(p.region) AS region, MAX(p.country) AS country
        FROM visits vs JOIN presence p ON p.vid = vs.vid JOIN users u ON u.id = p.user_id
        WHERE vs.day >= ? AND p.admin = 0 AND u.login NOT IN (${ph}) GROUP BY u.id ORDER BY gun DESC, son DESC LIMIT 10`, day30, ...admins),
     // 12: bugün gelenlerden kaçı daha önce de gelmişti
@@ -1655,16 +1655,16 @@ async function adminStats(request, env) {
        FROM visits vs JOIN presence p ON p.vid = vs.vid WHERE vs.day = ? AND ${P}`, day, day, ...admins),
     // --- KONUM (yaklaşık, IP'den) ---
     // 13: şu an aktif olanlar şehir şehir
-    q(`SELECT country, city, COUNT(*) AS n FROM presence WHERE last > ? AND ${P} GROUP BY country, city ORDER BY n DESC LIMIT 15`, on, ...admins),
+    q(`SELECT country, CASE WHEN country = 'TR' AND region IS NOT NULL AND region <> '' THEN region ELSE city END AS city, COUNT(*) AS n FROM presence WHERE last > ? AND ${P} GROUP BY 1, 2 ORDER BY n DESC LIMIT 15`, on, ...admins),
     // 14: bugün gelenler şehir şehir
-    q(`SELECT country, city, COUNT(*) AS n FROM presence WHERE last > ? AND ${P} GROUP BY country, city ORDER BY n DESC LIMIT 20`, dayStart, ...admins),
+    q(`SELECT country, CASE WHEN country = 'TR' AND region IS NOT NULL AND region <> '' THEN region ELSE city END AS city, COUNT(*) AS n FROM presence WHERE last > ? AND ${P} GROUP BY 1, 2 ORDER BY n DESC LIMIT 20`, dayStart, ...admins),
     // 15: son 7 gün ülke ülke
     q(`SELECT country, COUNT(*) AS n FROM presence WHERE last > ? AND ${P} GROUP BY country ORDER BY n DESC LIMIT 15`, d7, ...admins),
     // 16: son 7 gün şehir şehir (n = farklı kişi, donen = bunlardan geri gelen)
     q(`WITH w AS (SELECT vs.vid, COUNT(*) AS k, (SELECT MIN(day) FROM visits o WHERE o.vid = vs.vid) AS d0
                   FROM visits vs JOIN presence p ON p.vid = vs.vid WHERE vs.day >= ? AND ${P} GROUP BY vs.vid)
-       SELECT p.country, p.city, COUNT(*) AS n, COALESCE(SUM(w.k >= 2 OR w.d0 < ?),0) AS donen
-       FROM w JOIN presence p ON p.vid = w.vid GROUP BY p.country, p.city ORDER BY n DESC LIMIT 20`, day7, ...admins, day7),
+       SELECT p.country, CASE WHEN p.country = 'TR' AND p.region IS NOT NULL AND p.region <> '' THEN p.region ELSE p.city END AS city, COUNT(*) AS n, COALESCE(SUM(w.k >= 2 OR w.d0 < ?),0) AS donen
+       FROM w JOIN presence p ON p.vid = w.vid GROUP BY 1, 2 ORDER BY n DESC LIMIT 20`, day7, ...admins, day7),
     // 17: SON 30 GÜNDE GERİ DÖNENLER: bu 30 günde en az 2 farklı gün gelen ya da 30 günden önce de gelmiş olan
     q(`SELECT COUNT(*) AS toplam, COALESCE(SUM(k >= 2 OR d0 < ?),0) AS donen, COALESCE(SUM(d0 < ?),0) AS eski
        FROM (SELECT vs.vid, COUNT(*) AS k, (SELECT MIN(day) FROM visits o WHERE o.vid = vs.vid) AS d0

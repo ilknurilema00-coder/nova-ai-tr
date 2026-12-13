@@ -269,7 +269,7 @@ async function load() {
     $("week").innerHTML = L.gunluk.map(g => `<div class="col" title="${g.gun}: ${g.yeni} yeni, ${g.donen} geri dönen"><div class="num">${g.toplam}</div><i class="y" style="height:${g.yeni / wmax * 100}%"></i><i class="d" style="height:${g.donen / wmax * 100}%;border-radius:${g.yeni ? 0 : "5px 5px 0 0"}"></i></div>`).join("");
     $("wdays").innerHTML = L.gunluk.map((g, i) => `<span>${i === 6 ? "Bugün" : GUN[new Date(g.gun + "T12:00:00Z").getUTCDay()] + " " + +g.gun.slice(8)}</span>`).join("");
     $("f1").textContent = L.hafta.birGun; $("f23").textContent = L.hafta.ikiUcGun; $("f4").textContent = L.hafta.dortPlus;
-    $("sadik").innerHTML = row(L.sadikUyeler.map(u => `<tr><td>${esc(u.display || u.login)}${u.city ? `<br><small style="color:var(--mute)">📍 ${esc(u.city)}</small>` : ""}</td><td>${esc(u.login)}</td><td class="r"><b>${u.gun}</b></td><td class="r">${ago(u.son)}</td></tr>`), "Henüz hesaplı ziyaretçi yok", 4);
+    $("sadik").innerHTML = row(L.sadikUyeler.map(u => `<tr><td>${esc(u.display || u.login)}${u.city || u.region ? `<br><small style="color:var(--mute)">📍 ${esc(sehirAdi(u))}</small>` : ""}</td><td>${esc(u.login)}</td><td class="r"><b>${u.gun}</b></td><td class="r">${ago(u.son)}</td></tr>`), "Henüz hesaplı ziyaretçi yok", 4);
   }
 
   if (d.haftaDonen) {
@@ -282,7 +282,7 @@ async function load() {
   if (d.sonZiyaretciler) {
     const yer = r => {
       if (!r.city && !r.country) return `<span style="color:var(--mute)">bilinmiyor</span>`;
-      const parca = [r.city, r.region && r.region !== r.city ? r.region : ""].filter(Boolean).map(esc).join(", ");
+      const parca = esc(sehirAdi(r));
       return `${flag(r.country)} ${parca || ""}${r.country && r.country !== "TR" ? ` <span style="color:var(--mute)">(${esc(ulkeAdi(r.country))})</span>` : ""}`;
     };
     const kim = r => r.login ? `👤 <b>${esc(r.display || r.login)}</b>` : `🕶️ Misafir <span style="color:var(--mute)">#${esc(r.kod)}</span>`;
@@ -300,7 +300,7 @@ async function load() {
   $("hours").innerHTML = Array.from({ length: 24 }, (_, h) => `<span>${h % 3 === 0 ? h : ""}</span>`).join("");
 
   $("sayfalar").innerHTML = row(d.aktif.sayfalar.map(p => `<tr><td>${esc(pageName(p.page))}</td><td class="r"><b>${p.n}</b></td></tr>`), "Şu an kimse yok", 2);
-  $("uyeler").innerHTML = row(d.aktif.uyeler.map(u => `<tr><td>${esc(u.display || u.login)}${u.city ? `<br><small style="color:var(--mute)">📍 ${esc(u.city)}</small>` : ""}</td><td>${esc(pageName(u.page))}</td><td class="r">${ago(u.last)}</td></tr>`), "Şu an hesaplı kimse yok", 3);
+  $("uyeler").innerHTML = row(d.aktif.uyeler.map(u => `<tr><td>${esc(u.display || u.login)}${u.city || u.region ? `<br><small style="color:var(--mute)">📍 ${esc(sehirAdi(u))}</small>` : ""}</td><td>${esc(pageName(u.page))}</td><td class="r">${ago(u.last)}</td></tr>`), "Şu an hesaplı kimse yok", 3);
   $("son").innerHTML = row(d.hesap.son.map(u => `<tr><td>${esc(u.display)}</td><td>${esc(u.login)}</td><td class="r">${ago(u.created)}</td></tr>`), "Henüz kayıt yok", 3);
   $("upd").textContent = "son güncelleme " + new Date().toLocaleTimeString("tr-TR", { timeZone: "Europe/Istanbul" }) + " · 15 sn'de bir yenilenir";
 }
@@ -360,6 +360,12 @@ const flag = c => {
   if (NO_FLAG) return `<span style="display:inline-block;min-width:26px;padding:0 5px;border-radius:5px;background:${c === "TR" ? "#e30a17" : "#2a3c5e"};color:#fff;font:700 11px/18px system-ui;text-align:center;vertical-align:1px">${c}</span>`;
   return String.fromCodePoint(...[...c].map(x => 127397 + x.charCodeAt(0)));
 };
+// Türkiye'de şehir = il; Cloudflare'ın İngilizce yazımını (Istanbul, Izmir, Sanliurfa…) Türkçe ile adına çevir
+const ILLER = "Adana Adıyaman Afyonkarahisar Ağrı Amasya Ankara Antalya Artvin Aydın Balıkesir Bilecik Bingöl Bitlis Bolu Burdur Bursa Çanakkale Çankırı Çorum Denizli Diyarbakır Edirne Elazığ Erzincan Erzurum Eskişehir Gaziantep Giresun Gümüşhane Hakkari Hatay Isparta Mersin İstanbul İzmir Kars Kastamonu Kayseri Kırklareli Kırşehir Kocaeli Konya Kütahya Malatya Manisa Kahramanmaraş Mardin Muğla Muş Nevşehir Niğde Ordu Rize Sakarya Samsun Siirt Sinop Sivas Tekirdağ Tokat Trabzon Tunceli Şanlıurfa Uşak Van Yozgat Zonguldak Aksaray Bayburt Karaman Kırıkkale Batman Şırnak Bartın Ardahan Iğdır Yalova Karabük Kilis Osmaniye Düzce".split(" ");
+const sade = t => String(t || "").toLocaleLowerCase("tr").replace(/ province$/, "").replace(/[ıi̇]/g, "i").replace(/ç/g, "c").replace(/ğ/g, "g").replace(/ö/g, "o").replace(/ş/g, "s").replace(/ü/g, "u").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z]/g, "");
+const IL_MAP = Object.fromEntries(ILLER.map(n => [sade(n), n]));
+Object.assign(IL_MAP, { icel: "Mersin", kmaras: "Kahramanmaraş", afyon: "Afyonkarahisar", urfa: "Şanlıurfa", antep: "Gaziantep" });
+const sehirAdi = (r) => { const ham = r.country === "TR" ? (r.region || r.city) : r.city; return r.country === "TR" ? (IL_MAP[sade(ham)] || ham || "") : (ham || ""); };
 const ulkeAdi = c => { if (!c || c === "XX" || c === "T1") return "Bilinmiyor"; try { return ULKE ? ULKE.of(c) : c; } catch { return c; } };
 function geoList(el, rows, label, cls, empty) {
   const max = Math.max(1, ...rows.map(r => r.n)), tot = rows.reduce((a, r) => a + r.n, 0);
@@ -368,7 +374,7 @@ function geoList(el, rows, label, cls, empty) {
 function drawGeo() {
   if (!lastGeo) return;
   const rows = lastGeo[geoKey] || [];
-  geoList("geoSehir", rows, r => `${flag(r.country)} ${esc(r.city || "Bilinmeyen şehir")}${r.country && r.country !== "TR" ? ` <span style="color:var(--mute)">(${esc(ulkeAdi(r.country))})</span>` : ""}${r.donen ? ` <span style="color:#c39bff;font-size:12px">· 🔁 ${r.donen} geri geldi</span>` : ""}`, "", geoKey === "simdi" ? "Şu an kimse yok" : "Henüz konum verisi yok");
+  geoList("geoSehir", rows, r => `${flag(r.country)} ${esc(sehirAdi(r) || "Bilinmeyen şehir")}${r.country && r.country !== "TR" ? ` <span style="color:var(--mute)">(${esc(ulkeAdi(r.country))})</span>` : ""}${r.donen ? ` <span style="color:#c39bff;font-size:12px">· 🔁 ${r.donen} geri geldi</span>` : ""}`, "", geoKey === "simdi" ? "Şu an kimse yok" : "Henüz konum verisi yok");
   geoList("geoUlke", lastGeo.haftaUlke || [], r => `${flag(r.country)} ${esc(ulkeAdi(r.country))}`, "c", "Henüz konum verisi yok");
 }
 document.querySelectorAll("#geoTabs button").forEach(b => b.onclick = () => {
