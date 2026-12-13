@@ -136,7 +136,7 @@ code{background:var(--panel2);padding:2px 6px;border-radius:6px}
         <div class="lbox k-yeni"><b id="lYeni">0</b><span>🆕 bugün <u>ilk kez</u> gelen</span></div>
         <div class="lbox k-don"><b id="lDonen">0</b><span>🔁 bugün <u>geri dönen</u></span></div>
         <div class="lbox"><b id="lHafta">0</b><span>👥 son 7 günde farklı kişi</span></div>
-        <div class="lbox k-4"><b id="lHDonen">0</b><span>🔁 son 7 günde <u>geri gelen</u> <span id="lHYuzde"></span></span></div>
+        <div class="lbox k-4"><b id="lHDonen">0</b><span>🔁 son 20 günde <u>geri dönen</u> <span id="lHYuzde"></span></span></div>
       </div>
       <div class="ratio" id="lRatio"></div>
       <div class="legend"><span><em style="background:var(--holo)"></em>yeni</span><span><em style="background:#a27bff"></em>geri dönen</span><span id="lYuzde"></span></div>
@@ -268,7 +268,7 @@ async function load() {
     const H = d.haftaDonen;
     $("lHDonen").textContent = H.donen;
     $("lHYuzde").textContent = H.toplam ? `(%${Math.round(H.donen / H.toplam * 100)})` : "";
-    $("lHDonen").parentElement.title = `Son 7 günde gelen ${H.toplam} kişiden ${H.donen} tanesi tekrar geldi (bu hafta 2+ gün gelen ya da önceki haftalarda da gelmiş olan). ${H.eski} kişi 7 günden önce de NOVA'ya gelmişti.`;
+    $("lHDonen").parentElement.title = `Son 20 günde gelen ${H.toplam} kişiden ${H.donen} tanesi geri döndü (bu 20 günde 2+ farklı gün gelen ya da daha önce de gelmiş olan).`;
   }
   if (d.konum) { lastGeo = d.konum; drawGeo(); }
 

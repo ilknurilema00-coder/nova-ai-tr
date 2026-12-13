@@ -1615,7 +1615,7 @@ async function adminStats(request, env) {
   const P = `admin = 0 AND COALESCE(user_id, '') NOT IN (${ADM})`; // presence filtresi
   const day = today();
   const dayStr = back => new Date(dayStart + 3 * 3600e3 - back * 864e5).toISOString().slice(0, 10);
-  const day7 = dayStr(6), day30 = dayStr(29);
+  const day7 = dayStr(6), day20 = dayStr(19), day30 = dayStr(29);
   const myIp = request.headers.get("cf-connecting-ip") || "yerel"; // girişsiz yazdığın mesajlar da sayılmasın
   const res = await db.batch([
     q(`SELECT COUNT(*) AS toplam, COUNT(user_id) AS uye FROM presence WHERE last > ? AND ${P}`, on, ...admins),
@@ -1655,10 +1655,10 @@ async function adminStats(request, env) {
                   FROM visits vs JOIN presence p ON p.vid = vs.vid WHERE vs.day >= ? AND ${P} GROUP BY vs.vid)
        SELECT p.country, p.city, COUNT(*) AS n, COALESCE(SUM(w.k >= 2 OR w.d0 < ?),0) AS donen
        FROM w JOIN presence p ON p.vid = w.vid GROUP BY p.country, p.city ORDER BY n DESC LIMIT 20`, day7, ...admins, day7),
-    // 17: SON 7 GÜNDE GERİ GELENLER: bu hafta en az 2 farklı gün gelen ya da daha önceki haftalarda da gelmiş olan
+    // 17: SON 20 GÜNDE GERİ DÖNENLER: bu 20 günde en az 2 farklı gün gelen ya da 20 günden önce de gelmiş olan
     q(`SELECT COUNT(*) AS toplam, COALESCE(SUM(k >= 2 OR d0 < ?),0) AS donen, COALESCE(SUM(d0 < ?),0) AS eski
        FROM (SELECT vs.vid, COUNT(*) AS k, (SELECT MIN(day) FROM visits o WHERE o.vid = vs.vid) AS d0
-             FROM visits vs JOIN presence p ON p.vid = vs.vid WHERE vs.day >= ? AND ${P} GROUP BY vs.vid)`, day7, day7, day7, ...admins),
+             FROM visits vs JOIN presence p ON p.vid = vs.vid WHERE vs.day >= ? AND ${P} GROUP BY vs.vid)`, day20, day20, day20, ...admins),
   ]);
   const one = i => (res[i].results || [])[0] || {};
   const all = i => res[i].results || [];
