@@ -71,7 +71,7 @@ main{display:flex;flex-direction:column;height:100%;min-height:0;position:relati
 .top{display:none;align-items:center;gap:10px;padding:8px 12px;border-bottom:1px solid var(--line)}
 .top .menu{width:44px;height:44px;border-radius:10px;border:1px solid var(--line);background:var(--panel2)}
 .stage{position:relative;flex:none;height:112px;transition:height .5s ease}
-.empty .stage{height:min(44vh,400px)}
+.empty .stage{height:min(36vh,340px)}
 .ata .stage{height:230px}
 .stage canvas{position:absolute;inset:0;width:100%;height:100%}
 .status{position:absolute;left:0;right:0;bottom:6px;text-align:center;font-size:13px;color:var(--mute);letter-spacing:.3px}
@@ -156,20 +156,24 @@ dialog::backdrop{background:#000a}
   aside{position:fixed;inset:0 auto 0 0;width:min(300px,86vw);transform:translateX(-102%);transition:transform .25s ease;box-shadow:20px 0 60px #000a}
   .app.drawer aside{transform:none}
   .top{display:flex}
-  .empty .stage{height:min(30vh,250px)}
+  .empty .stage{height:min(22vh,190px)}
   .stage{height:88px}
   .ata .stage{height:170px}
   .hint{display:none}
   .pill{font-size:0;padding:8px 9px}.pill::before{content:"🌐";font-size:17px}
   .composer{padding-bottom:max(14px,env(safe-area-inset-bottom))}
 }
+@media(max-height:800px){.empty .stage{height:min(26vh,230px)}.hero h1{font-size:30px;margin-bottom:4px}}
 @media(prefers-reduced-motion:reduce){.stage{transition:none}.cursor::after{animation:none}}
 
 .quota{font-size:12.5px;color:var(--holo);padding:0 6px}
 .pro{border:1px dashed #2c4777;border-radius:12px;padding:10px 12px;font-size:13px;color:var(--mute)}
 .pro b{color:var(--warm)}
 .trow{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:10px;border-bottom:1px solid var(--line);padding:4px 0;margin:0!important}
-.promo{max-width:760px;margin:22px auto 0;background:linear-gradient(135deg,#0d1f3d,#0a1426 70%);border:1px solid #1f3d6b;border-radius:20px;padding:18px;text-align:center}
+.promo{max-width:760px;margin:10px auto 0;text-align:center}
+.promoRow{text-align:center;margin:2px 0 10px}
+.promoBtn{padding:10px 20px!important;font-size:15px!important}
+#main.promoing .hero>p,#main.promoing .tryhint,#main.promoing .chips{display:none}
 .promo h2{font:600 20px/1.3 Sora,sans-serif;margin:0 0 4px;color:var(--ink)}
 .promo .sub{color:var(--mute);font-size:14px;margin:0 0 12px}
 .promoBtn{border:0;border-radius:999px;padding:12px 22px;font:700 15.5px Manrope,sans-serif;color:#031024;background:linear-gradient(180deg,#5fe3ff,#1a9dff);box-shadow:0 0 24px #43d9ff55;cursor:pointer}
@@ -183,9 +187,10 @@ dialog::backdrop{background:#000a}
 .pcard.on{border-color:var(--holo);background:#0f2a4a;box-shadow:0 0 16px #43d9ff44;transform:translateY(-2px)}
 .pcap{min-height:1.4em;margin-top:10px;font-size:15px;color:var(--ink)}
 .pcap{min-height:1.5em;margin:12px auto 0;max-width:620px;color:#d5e3fa;font-size:15px}
-.about{max-width:760px;margin:26px auto 0;text-align:left;color:#b9c8e2;font-size:15px}
+.about{max-width:760px;margin:14px auto 0;text-align:left;color:#b9c8e2;font-size:15px}
 .about p{text-align:left;margin:0 0 10px;max-width:none;color:#b9c8e2}
-.about h2{font:600 20px/1.3 Sora,sans-serif;color:var(--ink);margin:0 0 8px}
+.about h2{font:600 15px/1.3 Sora,sans-serif;color:var(--mute);margin:0;display:inline}
+.about summary{cursor:pointer;text-align:center;list-style:none;padding:6px}.about summary::-webkit-details-marker{display:none}.about[open] summary{margin-bottom:8px}.about[open] h2{color:var(--ink)}
 .about ul{margin:0 0 12px;padding-left:1.2em}
 .about li{margin:.25em 0}
 .legal{font-size:12.5px;color:#6c82a6;text-align:center;margin-top:6px}
@@ -467,17 +472,8 @@ dialog::backdrop{background:#000a}
     <div class="hero">
       <h1>Merhaba, ben NOVA.</h1>
       <p>Soru sor, birlikte plan yapalım, kod yazalım ya da sadece sohbet edelim. Bana kalıcı bir şey öğretmek istersen "artık…" diye başlaman yeter.</p>
-      <div class="tryhint">👇 <b>Hemen dene</b> — birine dokun, NOVA cevaplasın</div>
-      <div class="chips" id="chips">
-        <button type="button" data-q="Bana bu hafta için detaylı bir çalışma planı yap">📚 Bu hafta için çalışma planı yap</button>
-        <button type="button" data-q="Bugün dolar, euro ve gram altın kaç TL?">💵 Dolar ve altın bugün kaç TL?</button>
-        <button type="button" data-q="Python'da liste ile sözlük farkı nedir? Kısa örnekle anlat.">🐍 Python'da liste ve sözlük farkı</button>
-        <button type="button" data-q="Bana motivasyon verecek kısa bir konuşma yap">💪 Bana motivasyon ver</button>
-      </div>
-      <section class="promo" aria-labelledby="tanitim">
-        <h2 id="tanitim">✨ NOVA kendini tanıtsın</h2>
-        <p class="sub">Bir dakikada NOVA'nın neler yapabildiğini kendi sesinden dinle.</p>
-        <button class="promoBtn" id="promoBtn" type="button">▶ NOVA, kendini tanıt!</button>
+      <div class="promoRow"><button class="promoBtn" id="promoBtn" type="button">▶ NOVA, kendini tanıt!</button></div>
+      <section class="promo" id="promo" aria-label="NOVA kendini tanıtıyor" hidden>
         <div class="pcap" id="promoCap" aria-live="polite"></div>
         <div class="pcards" id="pcards">
           <div class="pcard" data-k="chat"><i>💬</i><b>Türkçe sohbet</b>Her soruna samimi, net cevap</div>
@@ -490,8 +486,15 @@ dialog::backdrop{background:#000a}
           <div class="pcard" data-k="free"><i>🎁</i><b>Ücretsiz</b>Türkçe, uygulama gibi yüklenebilir</div>
         </div>
       </section>
-      <section class="about" aria-labelledby="hakkinda">
-        <h2 id="hakkinda">NOVA AI Türkiye nedir?</h2>
+      <div class="tryhint">👇 <b>Hemen dene</b> — birine dokun, NOVA cevaplasın</div>
+      <div class="chips" id="chips">
+        <button type="button" data-q="Bana bu hafta için detaylı bir çalışma planı yap">📚 Bu hafta için çalışma planı yap</button>
+        <button type="button" data-q="Bugün dolar, euro ve gram altın kaç TL?">💵 Dolar ve altın bugün kaç TL?</button>
+        <button type="button" data-q="Python'da liste ile sözlük farkı nedir? Kısa örnekle anlat.">🐍 Python'da liste ve sözlük farkı</button>
+        <button type="button" data-q="Bana motivasyon verecek kısa bir konuşma yap">💪 Bana motivasyon ver</button>
+      </div>
+      <details class="about">
+        <summary><h2 id="hakkinda">ℹ️ NOVA AI Türkiye nedir?</h2></summary>
         <p>NOVA, Türkçe konuşan, sesli cevap verebilen, internete bağlı ücretsiz bir <a href="/turkce-yapay-zeka" style="color:var(--holo)">Türkçe yapay zekâ</a> asistanıdır. Üyelik gerekmez; sorunu yaz ya da mikrofona söyle.</p>
         <ul>
           <li><b>Güncel bilgi:</b> <a href="/borsa-altin-doviz" style="color:var(--holo)">borsa, hisse, altın ve döviz</a>, haberler ve hava durumu için o anda internete bakar, kaynağını gösterir.</li>
@@ -501,7 +504,7 @@ dialog::backdrop{background:#000a}
           <li><b>Sesli ve kişisel:</b> cevaplarını Türkçe sesli okur; "artık bana kısa cevap ver" dersen bunu hatırlar.</li>
           <li><b>Her konuda yardım:</b> ödev, kod, yazı, özet, fikir ve günlük sorular.</li>
         </ul>
-      </section>
+      </details>
     </div>
     <div id="log"><div class="msgs" id="msgs"></div></div>
     <div class="composer">
@@ -1165,6 +1168,7 @@ function promoMark(k,text){
 function stopPromo(){
   if(!promoRun) return;
   promoRun=0; promoMark(null,""); $("promoBtn").textContent="▶ NOVA, kendini tanıt!";
+  $("promo").hidden=true; main.classList.remove("promoing");
   if(mode==="speak") mode=busy?"write":"idle";
 }
 function promoSay(text, run){
@@ -1186,8 +1190,8 @@ $("promoBtn").onclick=async()=>{
   stopSpeech(); spokenUpTo=0;
   const run=promoRun=Date.now();
   $("promoBtn").textContent="■ Durdur";
-  // Tanıtım başlarken kutu ekrana tam gelsin; sonra kullanıcı hiç kaydırmak zorunda kalmasın
-  document.querySelector(".promo").scrollIntoView({behavior:"smooth", block:"center"});
+  // Tanıtım aynı yerde açılır: açıklama ve örnek sorular gizlenir, altyazı + kartlar görünür (kaydırma gerekmez)
+  $("promo").hidden=false; main.classList.add("promoing");
   for(const [k,text] of PROMO){
     if(run!==promoRun) return;
     promoMark(k,text);
