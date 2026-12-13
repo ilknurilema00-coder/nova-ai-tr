@@ -156,6 +156,7 @@ async function setCount(env, key, value) {
 async function quota(request, env) {
   const user = await currentUser(request, env).catch(() => null);
   if (user) {
+    if (adminLogins(env).includes(user.login)) return { key: `rl:${today()}:u:${user.id}`, limit: 100000, user };   // yönetici (sen): sınırsız
     const n = parseInt(env.USER_DAILY_LIMIT || "40", 10);
     return { key: `rl:${today()}:u:${user.id}`, limit: Number.isFinite(n) && n > 0 ? n : 40, user };
   }

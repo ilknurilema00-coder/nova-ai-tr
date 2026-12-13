@@ -37,11 +37,11 @@
   const root = document.createElement("div"); root.id = "holoMode"; root.hidden = true;
   root.innerHTML = `<canvas id="hCv"></canvas>
   <div id="hTop"><b>NOVA</b><span class="st" id="hState">Uykuda</span><span class="sp"></span><span id="hClock"></span>
-    <button id="hPan" type="button">🪟 Paneller</button><button id="hClap" type="button" title="Mikrofonla alkışı dinle">👏 Alkış</button><button id="hCamB" type="button" title="Kamerayla el kontrolü">📷 El</button><button id="hMic" type="button">🎤 Konuş</button><button id="hX" type="button">✕ Çık</button></div>
+    <button id="hPan" type="button">🪟 Paneller</button><button id="hClap" type="button" title="Mikrofonla alkışı dinle">👏 Alkış</button><button id="hCamB" type="button" title="Kamerayla el kontrolü">🖐️ Eller serbest</button><button id="hMic" type="button">🎤 Konuş</button><button id="hX" type="button">✕ Çık</button></div>
   <div id="hSay"><div class="q" id="hQ">💤 Uyku modu · alkışla ya da "NOVA" de, uyansın · uyanıkken parmak şıklat, uyusun</div><div class="a" id="hA"></div>
     <form id="hF"><input id="hIn" placeholder="NOVA'ya yaz ya da 🎤 ile söyle…" autocomplete="off"><button type="submit">➤</button></form></div>
   <video id="hCam" playsinline muted hidden></video><div id="hCur"></div>
-  <div id="hHelp">🖐️ <b>El:</b> işaret parmağın imleç · <b>kısa sıkıştır-bırak</b> = tıkla · <b>sıkıştırıp tut</b> = paneli taşı · eli hızlıca <b>sağa-sola çek</b> = panel değiştir.<br>🗣️ <b>Ses:</b> "not defterini aç / kapat", "hepsini kapat", "uyu", "çık".</div>`;
+  <div id="hHelp">🖐️ <b>El:</b> işaret parmağın imleç · <b>kısa sıkıştır-bırak</b> = tıkla · <b>sıkıştırıp tut</b> = paneli taşı · <b>iki elle sıkıştırıp aç/kapa</b> = yakınlaştır/uzaklaştır · eli hızlıca <b>sağa-sola çek</b> = panel değiştir.<br>🗣️ <b>Ses:</b> "not defterini aç / kapat", "hepsini kapat", "uyu", "çık".</div>`;
   document.body.appendChild(root);
 
   // ---------- paneller ----------
@@ -112,7 +112,7 @@
     raf = requestAnimationFrame(frame); const t = (now - t0) / 1000;
     const speaking = speechSynthesis && speechSynthesis.speaking; talk += ((speaking ? .6 + .4 * Math.abs(Math.sin(t * 9)) : 0) - talk) * .2;
     cx.clearRect(0, 0, W, H);
-    const X = W / 2, Y = H * .42, R = Math.min(W, H) * (awake ? .2 : .16) * (1 + talk * .06), br = awake ? 1 : .35 + .1 * Math.sin(t * 1.2);
+    const X = W / 2, Y = H * .42, R = Math.min(W, H) * (awake ? .2 : .16) * (1 + talk * .06) * (typeof sphereZ === "number" ? sphereZ : 1), br = awake ? 1 : .35 + .1 * Math.sin(t * 1.2);
     const g = cx.createRadialGradient(X, Y, R * .1, X, Y, R * 2); g.addColorStop(0, `rgba(67,217,255,${.35 * br + talk * .25})`); g.addColorStop(1, "rgba(26,125,255,0)");
     cx.fillStyle = g; cx.beginPath(); cx.arc(X, Y, R * 2, 0, 7); cx.fill();
     const ry = t * (awake ? .5 : .15), rx = .35;
@@ -225,18 +225,33 @@
       if (!hand) {
         const V = await import("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs");
         const fs = await V.FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm");
-        hand = await V.HandLandmarker.createFromOptions(fs, { baseOptions: { modelAssetPath: "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task", delegate: "GPU" }, runningMode: "VIDEO", numHands: 1 }).catch(() =>
-          V.HandLandmarker.createFromOptions(fs, { baseOptions: { modelAssetPath: "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task", delegate: "CPU" }, runningMode: "VIDEO", numHands: 1 }));
+        hand = await V.HandLandmarker.createFromOptions(fs, { baseOptions: { modelAssetPath: "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task", delegate: "GPU" }, runningMode: "VIDEO", numHands: 2 }).catch(() =>
+          V.HandLandmarker.createFromOptions(fs, { baseOptions: { modelAssetPath: "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task", delegate: "CPU" }, runningMode: "VIDEO", numHands: 2 }));
       }
-      camOn = true; $("hCamB").classList.add("on"); $("hCamB").textContent = "📷 El açık"; if (!awake) wake(); track();
+      camOn = true; $("hCamB").classList.add("on"); $("hCamB").textContent = "🖐️ Eller serbest: açık"; if (!awake) wake(); track();
     } catch (e) { camStop(); $("hQ").textContent = "Kamera ya da el takibi açılamadı: " + (e && e.name === "NotAllowedError" ? "kamera izni verilmedi" : "tarayıcı desteklemiyor"); }
   }
-  function camStop() { camOn = false; cancelAnimationFrame(camRaf); if (vid.srcObject) vid.srcObject.getTracks().forEach(t => t.stop()); vid.srcObject = null; vid.hidden = true; cur.style.display = "none"; $("hCamB").classList.remove("on"); $("hCamB").textContent = "📷 El"; if (grabbed) grabbed.classList.remove("grab"); grabbed = null; }
+  function camStop() { camOn = false; cancelAnimationFrame(camRaf); if (vid.srcObject) vid.srcObject.getTracks().forEach(t => t.stop()); vid.srcObject = null; vid.hidden = true; cur.style.display = "none"; $("hCamB").classList.remove("on"); $("hCamB").textContent = "🖐️ Eller serbest"; if (grabbed) grabbed.classList.remove("grab"); grabbed = null; }
+  let zoom = null, sphereZ = 1;
   let sx = 0, sy = 0, lastTs = -1, pinchOn = false, pinchAt = 0, pinchX = 0, pinchY = 0, seen = false;
   function track() {
     camRaf = requestAnimationFrame(track);
     if (!hand || vid.readyState < 2 || vid.currentTime === lastTs) return; lastTs = vid.currentTime;
-    const r = hand.detectForVideo(vid, performance.now()); const lm = r.landmarks && r.landmarks[0];
+    const r = hand.detectForVideo(vid, performance.now()); const all = r.landmarks || []; const lm = all[0];
+    // İKİ EL: ikisi de sıkıştırıyorsa elleri açıp kapayarak yakınlaştır / uzaklaştır
+    if (all.length >= 2) {
+      const pin = h => Math.hypot(h[8].x - h[4].x, h[8].y - h[4].y) / (Math.hypot(h[5].x - h[17].x, h[5].y - h[17].y) || .1) < .4;
+      if (pin(all[0]) && pin(all[1])) {
+        const ax = (1 - all[0][8].x) * innerWidth, ay = all[0][8].y * innerHeight, bx = (1 - all[1][8].x) * innerWidth, by = all[1][8].y * innerHeight;
+        const d = Math.hypot(ax - bx, ay - by), mx = (ax + bx) / 2, my = (ay + by) / 2;
+        if (!zoom) { const el = document.elementsFromPoint(mx, my).find(e => e.classList && e.classList.contains("hp")) || (focusI >= 0 && !panels[focusI].el.hidden ? panels[focusI].el : null); zoom = { el, d0: d, s0: el ? (+el.dataset.z || 1) : sphereZ }; setState("🔍 Yakınlaştır / uzaklaştır"); }
+        const z = Math.max(.5, Math.min(3, zoom.s0 * d / zoom.d0));
+        if (zoom.el) { zoom.el.dataset.z = z; zoom.el.style.scale = z; zoom.el.style.zIndex = 6; } else sphereZ = z;
+        cur.style.display = "block"; cur.style.left = mx + "px"; cur.style.top = my + "px"; cur.classList.add("pinch");
+        return;
+      }
+    }
+    if (zoom) { if (zoom.el) zoom.el.style.zIndex = ""; zoom = null; setState(awake ? "Uyanık" : "Uykuda"); }
     if (lm && !seen) { seen = true; setState("✋ El görüldü"); } if (!lm && seen) { seen = false; setState(awake ? "Uyanık" : "Uykuda"); }
     if (!lm) { pinchOn = false; cur.style.display = "none"; if (grabbed) { grabbed.classList.remove("grab"); grabbed = null; } hist = []; return; }
     // kameranın orta %70'lik alanı tüm ekrana yayılır (kenarlara kolay ulaşılsın)
