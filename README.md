@@ -82,5 +82,10 @@ SELECT datetime(created/1000,'unixepoch','+3 hours') AS zaman, kind, message, co
 - **Hep aynı kişiler mi, yeni kişiler mi?** Panelde bugün ilk kez gelen / geri dönen sayısı, son 7 gün gün gün grafik, kaç farklı gün geldikleri (1, 2–3, 4+) ve en sadık hesaplar görünür (`visits` tablosu).
 - Sayaç `nabiz.js` ile çalışır: açık sekme ~50 sn'de bir sinyal yollar, son 2 dakikada sinyal gelen herkes "aktif" sayılır.
 
+## Kendini geliştirme
+- Cevapların altında 👍/👎 var. 👎 alan cevaptan NOVA kendine genel bir **ders** çıkarır (günde en fazla 3, en fazla 25 aktif); dersler herkesin cevaplarına uygulanır. Panelde açıp kapatabilir, silebilir ya da kendin ekleyebilirsin.
+- NOVA'nın cevaplayamadığı sorular (`eksikler`) ve hatalar (`hatalar`) kaydedilir, panelde görünür.
+- **Günlük kod geliştirme:** `GELISIM_KEY` (Cloudflare gizli değişkeni) ile korunan `/api/gelisim/rapor` her gün Claude tarafından okunur; Claude en faydalı 1–2 iyileştirmeyi ayrı bir dalda yapıp Pull Request açar. Birleştirmek (yayına almak) senin onayına kalır.
+
 ## Güncelleme
 Dosyayı bu depoda değiştir → Cloudflare 1–2 dakikada siteyi kendiliğinden yeniler.

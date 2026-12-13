@@ -105,6 +105,9 @@ main{display:flex;flex-direction:column;height:100%;min-height:0;position:relati
 .tools{display:flex;gap:6px;margin-top:6px;opacity:.75}
 .tools button{background:none;border:1px solid transparent;border-radius:8px;color:var(--mute);font-size:13px;padding:4px 8px}
 .tools button:hover{border-color:var(--line);color:var(--ink)}
+.tools button.vote.on{border-color:var(--holo);color:var(--ink);background:#43d9ff1a}
+.vbox{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}.vbox input{flex:1;min-width:180px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:13px}.vbox button{background:var(--holo2);border:0;border-radius:8px;color:#fff;font-size:13px;padding:6px 12px}
+.vthanks{font-size:12.5px;color:var(--mute);margin-top:4px}
 .cursor::after{content:"";display:inline-block;width:8px;height:16px;margin-left:3px;vertical-align:-2px;background:var(--holo);animation:blink 1s steps(2) infinite}
 @keyframes blink{50%{opacity:0}}
 .composer{padding:6px max(4vw,16px) max(26px,env(safe-area-inset-bottom));background:linear-gradient(transparent,var(--bg) 30%)}
@@ -814,9 +817,10 @@ function note(me,n){ me.notes.push(n); addNote(me.el,n); }
 function addMsg(role, content, notes=[], idx=-1, sources=null, suggest=""){
   const el=document.createElement("div"); el.className="m "+(role==="user"?"user":"ai"); el.dataset.i=idx;
   if(role==="user"){ el.innerHTML=`<div class="b"></div><button type="button" class="edit">✏️ Düzenle</button>`; el.querySelector(".b").textContent=content; }
-  else el.innerHTML=`<div class="av"></div><div class="b"><div class="notes"></div><div class="txt"></div><div class="tools"><button type="button" class="copy">Kopyala</button><button type="button" class="say">Sesli oku</button><button type="button" class="redo">🔄 Yeniden yaz</button></div></div>`;
+  else el.innerHTML=`<div class="av"></div><div class="b"><div class="notes"></div><div class="txt"></div><div class="tools"><button type="button" class="copy">Kopyala</button><button type="button" class="say">Sesli oku</button><button type="button" class="redo">🔄 Yeniden yaz</button><button type="button" class="vote up" title="İyi cevap">👍</button><button type="button" class="vote down" title="Kötü cevap">👎</button></div></div>`;
   msgsEl.appendChild(el);
-  if(role!=="user"){ el._sources=sources||[]; el._suggest=suggest||""; setAi(el, content); notes.forEach(n=>addNote(el,n)); }
+  if(role!=="user"){ el._sources=sources||[]; el._suggest=suggest||""; setAi(el, content); notes.forEach(n=>addNote(el,n));
+    const v=current&&current.messages[idx]&&current.messages[idx].vote; if(v){ el._voted=true; el.querySelectorAll(".vote").forEach(b=>b.classList.toggle("on", b.classList.contains(v==="iyi"?"up":"down"))); } }
   return el;
 }
 function setAi(el, text, streaming=false){
@@ -845,7 +849,37 @@ msgsEl.addEventListener("click",e=>{
   if(e.target.classList.contains("copy")) copy(m._text||"", e.target);
   if(e.target.classList.contains("say")){ stopSpeech(); speakQueue=[]; spokenUpTo=0; feedSpeech(m._text||"", true, true); }
   if(e.target.classList.contains("redo")||e.target.classList.contains("edit")) rewind(+m.dataset.i, e.target.classList.contains("redo"));
+  if(e.target.classList.contains("vote")) vote(m, e.target.classList.contains("up")?"iyi":"kotu");
+  if(e.target.classList.contains("vsend")){ const box=m.querySelector(".vbox"); sendVote(m,"kotu",box.querySelector("input").value); }
 });
+
+/* ---------- kendini geliştirme: 👍/👎, cevaplayamadıkları, hatalar ---------- */
+function questionFor(m){ const i=+m.dataset.i; if(!current||!(i>=0)) return lastUserText||""; for(let u=i-1;u>=0;u--){ const x=current.messages[u]; if(x&&x.role==="user") return x.content; } return ""; }
+function vote(m, oy){
+  if(m._voted) return;
+  m.querySelectorAll(".vote").forEach(b=>b.classList.toggle("on", b.classList.contains(oy==="iyi"?"up":"down")));
+  if(oy==="iyi") return sendVote(m,"iyi","");
+  if(m.querySelector(".vbox")) return;
+  const box=document.createElement("div"); box.className="vbox";
+  box.innerHTML=`<input type="text" maxlength="300" placeholder="Neyi yanlış yaptım? (isteğe bağlı) — NOVA bundan ders çıkarır"><button type="button" class="vsend">Gönder</button>`;
+  m.querySelector(".tools").after(box); const inp=box.querySelector("input"); inp.focus();
+  inp.addEventListener("keydown",e=>{ if(e.key==="Enter"){ e.preventDefault(); sendVote(m,"kotu",inp.value); } });
+}
+async function sendVote(m, oy, not){
+  if(m._voted) return; m._voted=true;
+  const box=m.querySelector(".vbox"); if(box) box.remove();
+  const i=+m.dataset.i; if(current&&current.messages[i]){ current.messages[i].vote=oy; saveChats(); }
+  const t=document.createElement("div"); t.className="vthanks"; t.textContent=oy==="iyi"?"Teşekkürler! 💙":"Teşekkürler, bundan ders çıkarıyorum…"; m.querySelector(".tools").after(t);
+  try{
+    const r=await fetch("/api/gelisim/oy",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({oy,not:String(not||"").slice(0,300),soru:String(questionFor(m)).slice(0,1500),cevap:String(m._text||"").slice(0,4000),sayfa:location.pathname})});
+    const d=await r.json().catch(()=>({}));
+    if(oy==="kotu") t.textContent=d.ders?"Teşekkürler! Bundan bir ders çıkardım, sonraki cevaplarımda uygulayacağım. 🧠":"Teşekkürler, geri bildirimin kaydedildi. 💙";
+  }catch(_){}
+  setTimeout(()=>t.remove(),6000);
+}
+const GAP_RE=/(bulamadım|bulamıyorum|bulunamadı|erişemiyorum|erişimim yok|ulaşamadım|yapamıyorum|yapamam|bilgim yok|bilgiye sahip değilim|emin değilim|bilmiyorum|desteklemiyorum|göremiyorum|açamıyorum|okuyamıyorum|dinleyemiyorum)/i;
+function reportGap(soru, cevap){ if(!GAP_RE.test(cevap)) return; const sebep=(cevap.match(GAP_RE)||[])[0]||""; fetch("/api/gelisim/eksik",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({soru:String(soru).slice(0,1500),cevap:String(cevap).slice(0,1500),sebep})}).catch(()=>{}); }
+function reportError(yer, mesaj){ fetch("/api/gelisim/hata",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({yer,mesaj:String(mesaj||"").slice(0,400)})}).catch(()=>{}); }
 
 /* ---------- ses: tarayıcının Türkçe sesi ---------- */
 const synth=window.speechSynthesis||null;
@@ -921,7 +955,7 @@ async function send(text){ lastUserText=String(text||"");
   // Her zaman: hep internete bak. Otomatik: belli ise biz karar veririz, emin değilsek sunucu hızlıca karar verir.
   const useWeb=webMode==="on"||WEB_RE.test(text)?true:NO_WEB_RE.test(text.trim())?false:"auto";
   stopPromo(); busy=true; mode="think"; setStatus(useWeb===true?"🌐 İnternette arıyor…":"Düşünüyor…"); syncSend(); spokenUpTo=0;
-  let answer="";
+  let answer="", failed=false;
   try{
     const reqInit={method:"POST", signal:me.ctl.signal, headers:{"content-type":"application/json"},
       body:JSON.stringify({messages:me.chat.messages.slice(-20).map(m=>({role:m.role,content:m.content})), rules, ataturk:isAta, web:useWeb,
@@ -969,8 +1003,11 @@ async function send(text){ lastUserText=String(text||"");
     if(!answer) answer=me.notes.length?"Tamam, bundan sonra böyle yapacağım.":"Buna şu an bir cevap üretemedim, başka türlü sorar mısın?";
   }catch(e){
     if(active!==me) return;
+    failed=true;
     answer=e&&e.message&&!/abort|network|fetch/i.test(e.message)?e.message:"Bağlantıda bir sorun oldu, tekrar dener misin?";
+    if(!/mesaj hakkın doldu/.test(answer)) reportError("sohbet", (e&&e.message)||"bilinmeyen");
   }
+  if(!failed) reportGap(text, answer);
   setAi(el,answer,false); feedSpeech(me.raw||answer,true);
   me.chat.messages.push({role:"assistant", content:answer, notes:me.notes, sources:me.sources||[], ...(me.suggest?{suggest:me.suggest}:{})}); me.chat.updated=Date.now(); saveChats();
   active=null; busy=false; if(!speaking) mode="idle"; setStatus(speaking?"Konuşuyor…":idleText()); syncSend(); scrollDown();

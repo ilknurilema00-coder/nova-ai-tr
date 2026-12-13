@@ -67,6 +67,19 @@ button{font:inherit;color:#031024;font-weight:700;border:0;border-radius:10px;pa
 .gi .bar i{display:block;height:100%;background:linear-gradient(90deg,#ffd27a,#ff9d3d);border-radius:5px}
 .gi .bar.c i{background:linear-gradient(90deg,var(--holo),var(--holo2))}
 .gi b{text-align:right}
+.grow{background:linear-gradient(135deg,#0b2430,#0a1426 65%);border:1px solid #1f5566;border-radius:20px;padding:18px;margin-bottom:12px}
+.grow h2 small{color:var(--mute);font-weight:500;font-size:13px}
+.glist{display:flex;flex-direction:column;gap:6px}
+.lesson{display:flex;gap:10px;align-items:flex-start;background:#0a1426cc;border:1px solid var(--line);border-radius:12px;padding:9px 12px;font-size:14px}
+.lesson.off{opacity:.45}
+.lesson .tag{font-size:11px;border-radius:6px;padding:1px 6px;white-space:nowrap;margin-top:2px}
+.lesson .tag.oto{background:#43d9ff22;color:var(--holo)}.lesson .tag.yonetici{background:#ffd27a22;color:var(--warm)}
+.lesson .tx{flex:1}
+.lesson button{padding:4px 9px;font-size:12px;border-radius:8px}
+.lesson button.ghost{background:var(--panel2);color:var(--ink);border:1px solid var(--line)}
+.addl{display:flex;gap:8px;margin-top:8px}.addl input{flex:1;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:8px 12px;color:var(--ink);font:inherit;font-size:14px}
+.qa{background:#0a1426cc;border:1px solid var(--line);border-radius:12px;padding:9px 12px;font-size:13.5px}
+.qa .q{font-weight:700}.qa .a{color:var(--mute);margin-top:3px;max-height:4.6em;overflow:hidden}.qa .n{color:var(--warm);margin-top:3px}.qa .d{color:var(--holo);margin-top:3px}
 .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px}
 h2{font-size:16px;margin:0 0 10px}
 table{width:100%;border-collapse:collapse;font-size:14px}
@@ -193,6 +206,29 @@ code{background:var(--panel2);padding:2px 6px;border-radius:6px}
         <table><thead><tr><th>Ad</th><th>Giriş</th><th class="r">Ne zaman</th></tr></thead><tbody id="son"></tbody></table>
       </div>
     </div>
+    <section class="grow">
+      <h2>🧠 Kendini geliştirme <small>— NOVA kullanıcılardan öğreniyor</small></h2>
+      <div class="lrow">
+        <div class="lbox k-4"><b id="gIyi">0</b><span>👍 iyi cevap (7 gün)</span></div>
+        <div class="lbox" style="--c:#ff7a7a"><b id="gKotu" style="color:#ff7a7a">0</b><span>👎 kötü cevap (7 gün)</span></div>
+        <div class="lbox k-23"><b id="gEksik">0</b><span>❓ cevaplayamadığı soru (7 gün)</span></div>
+        <div class="lbox"><b id="gHata" style="color:#ff9d3d">0</b><span>⚠️ hata (bugün)</span></div>
+      </div>
+      <div class="ratio" id="gRatio"></div>
+      <div class="legend"><span><em style="background:var(--green)"></em>beğenilen</span><span><em style="background:#ff7a7a"></em>beğenilmeyen</span><span id="gYuzde"></span></div>
+
+      <h2 style="margin-top:16px;font-size:15px">📚 NOVA'nın öğrendiği dersler <small>— aktif olanlar her cevapta uygulanır; istemediğini kapat ya da sil</small></h2>
+      <div class="glist" id="gDersler"></div>
+      <div class="addl"><input id="gYeniDers" maxlength="200" placeholder="Kendin bir ders ekle (ör. Matematik sorularında adım adım çöz)"><button type="button" id="gDersEkle">+ Ekle</button></div>
+
+      <div class="cols" style="margin-top:16px">
+        <div><h2 style="font-size:15px">👎 Son beğenilmeyen cevaplar</h2><div class="glist" id="gKotuler"></div></div>
+        <div><h2 style="font-size:15px">❓ Cevaplayamadığı sorular <small>(7 gün)</small></h2><div class="glist" id="gEksikler"></div></div>
+        <div><h2 style="font-size:15px">⚠️ Hatalar <small>(7 gün)</small></h2><div class="glist" id="gHatalar"></div></div>
+      </div>
+      <div class="note" id="gRapor"></div>
+    </section>
+
     <section class="studio">
       <h2 style="font-size:18px">📣 Reklam Stüdyosu <span style="color:var(--mute);font-weight:500;font-size:14px">— NOVA kendi reklamını kendisi yazar</span></h2>
       <div class="bar">
@@ -381,7 +417,32 @@ document.querySelectorAll("#geoTabs button").forEach(b => b.onclick = () => {
   geoKey = b.dataset.k; document.querySelectorAll("#geoTabs button").forEach(x => x.classList.toggle("on", x === b)); drawGeo();
 });
 
-$("yenile").onclick = load;
+/* ---------- Kendini geliştirme ---------- */
+const kisalt = (t, n) => { t = String(t || ""); return t.length > n ? t.slice(0, n) + "…" : t; };
+async function loadGrow() {
+  let d; try { const r = await fetch("/api/gelisim/panel", { credentials: "same-origin", cache: "no-store" }); if (!r.ok) return; d = await r.json(); } catch { return; }
+  const iyi = d.oyHafta.iyi || 0, kotu = d.oyHafta.kotu || 0, top = iyi + kotu;
+  $("gIyi").textContent = iyi; $("gKotu").textContent = kotu; $("gEksik").textContent = d.eksikSayi; $("gHata").textContent = d.hataBugun;
+  const pi = top ? Math.round(iyi / top * 100) : 0;
+  $("gRatio").innerHTML = top ? `<i style="width:${pi}%;background:var(--green)"></i><i style="width:${100 - pi}%;background:#ff7a7a"></i>` : "";
+  $("gYuzde").textContent = top ? `memnuniyet: %${pi}` : "henüz oy yok";
+  $("gDersler").innerHTML = d.dersler.length ? d.dersler.map(x => `<div class="lesson ${x.aktif ? "" : "off"}"><span class="tag ${x.kaynak}">${x.kaynak === "oto" ? "🤖 otomatik" : "✍️ senin"}</span><span class="tx">${esc(x.metin)}<br><small style="color:var(--mute)">${ago(x.created)}${x.aktif ? "" : " · kapalı"}</small></span><button type="button" class="ghost" data-ders="${x.id}" data-aktif="${x.aktif ? 0 : 1}">${x.aktif ? "Kapat" : "Aç"}</button><button type="button" class="ghost" data-sil="${x.id}">Sil</button></div>`).join("") : `<div class="empty">Henüz ders yok. Kullanıcılar 👎 verdikçe NOVA burada kendine ders yazacak.</div>`;
+  $("gKotuler").innerHTML = d.kotuler.length ? d.kotuler.map(x => `<div class="qa"><div class="q">❔ ${esc(kisalt(x.soru, 160))}</div><div class="a">${esc(kisalt(x.cevap, 240))}</div>${x.notu ? `<div class="n">💬 ${esc(x.notu)}</div>` : ""}${x.ders ? `<div class="d">🧠 Ders: ${esc(x.ders)}</div>` : ""}<small style="color:var(--mute)">${ago(x.created)}</small></div>`).join("") : `<div class="empty">Beğenilmeyen cevap yok 🎉</div>`;
+  $("gEksikler").innerHTML = d.eksikler.length ? d.eksikler.map(x => `<div class="qa"><div class="q">❔ ${esc(kisalt(x.soru, 200))}</div><small style="color:var(--mute)">“${esc(x.sebep || "")}” · ${ago(x.created)}</small></div>`).join("") : `<div class="empty">Cevaplayamadığı soru yok</div>`;
+  $("gHatalar").innerHTML = d.hatalar.length ? d.hatalar.map(x => `<div class="qa"><div class="q">${esc(x.yer)} ${x.n > 1 ? `<span style="color:var(--warm)">×${x.n}</span>` : ""}</div><div class="a">${esc(kisalt(x.mesaj, 220))}</div><small style="color:var(--mute)">son: ${ago(x.son)}</small></div>`).join("") : `<div class="empty">Hata yok ✅</div>`;
+  $("gRapor").textContent = d.raporHazir ? "🛠️ Günlük kod geliştirme açık: her gün bu veriler incelenip NOVA'nın koduna iyileştirme önerisi hazırlanıyor (GitHub'da onayını bekler)." : "🛠️ Günlük kod geliştirme için Cloudflare'a GELISIM_KEY eklenmesi gerekiyor.";
+}
+async function dersIstek(body) { await fetch("/api/gelisim/ders", { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }).catch(() => {}); loadGrow(); }
+$("gDersler").addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  if (b.dataset.sil) { if (confirm("Bu ders silinsin mi?")) dersIstek({ id: +b.dataset.sil, sil: true }); }
+  else if (b.dataset.ders) dersIstek({ id: +b.dataset.ders, aktif: b.dataset.aktif === "1" });
+});
+$("gDersEkle").onclick = () => { const v = $("gYeniDers").value.trim(); if (v.length < 5) return; $("gYeniDers").value = ""; dersIstek({ metin: v }); };
+loadGrow();
+setInterval(() => { if (document.visibilityState === "visible") loadGrow(); }, 30000);
+
+$("yenile").onclick = () => { load(); loadGrow(); };
 load();
 setInterval(() => { if (document.visibilityState === "visible") load(); }, 15000);
 </script>
