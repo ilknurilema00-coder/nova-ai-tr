@@ -174,11 +174,14 @@ dialog::backdrop{background:#000a}
 .promo .sub{color:var(--mute);font-size:14px;margin:0 0 12px}
 .promoBtn{border:0;border-radius:999px;padding:12px 22px;font:700 15.5px Manrope,sans-serif;color:#031024;background:linear-gradient(180deg,#5fe3ff,#1a9dff);box-shadow:0 0 24px #43d9ff55;cursor:pointer}
 .promoBtn:hover{filter:brightness(1.08)}
-.pcards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-top:14px;text-align:left}
+.pcards{display:flex;gap:8px;margin-top:12px;text-align:left;overflow-x:auto;scroll-snap-type:x proximity;padding:6px 4px 10px;scrollbar-width:none;-webkit-overflow-scrolling:touch;mask-image:linear-gradient(90deg,transparent,#000 18px,#000 calc(100% - 18px),transparent)}
+.pcards::-webkit-scrollbar{display:none}
+.pcards .pcard{flex:0 0 150px;scroll-snap-align:center}
 .pcard{background:#0a1426;border:1px solid var(--line);border-radius:14px;padding:10px 12px;font-size:13.5px;color:#b9c8e2;transition:transform .35s,border-color .35s,box-shadow .35s,background .35s}
 .pcard b{display:block;color:var(--ink);font-size:14.5px;margin-bottom:2px}
 .pcard i{font-style:normal;font-size:20px;display:block;margin-bottom:4px}
-.pcard.on{border-color:var(--holo);background:#0f2a4a;box-shadow:0 0 22px #43d9ff44;transform:translateY(-3px) scale(1.03)}
+.pcard.on{border-color:var(--holo);background:#0f2a4a;box-shadow:0 0 16px #43d9ff44;transform:translateY(-2px)}
+.pcap{min-height:1.4em;margin-top:10px;font-size:15px;color:var(--ink)}
 .pcap{min-height:1.5em;margin:12px auto 0;max-width:620px;color:#d5e3fa;font-size:15px}
 .about{max-width:760px;margin:26px auto 0;text-align:left;color:#b9c8e2;font-size:15px}
 .about p{text-align:left;margin:0 0 10px;max-width:none;color:#b9c8e2}
@@ -1155,6 +1158,9 @@ let promoRun=0;
 function promoMark(k,text){
   document.querySelectorAll("#pcards .pcard").forEach(c=>c.classList.toggle("on",c.dataset.k===k));
   $("promoCap").textContent=text||"";
+  // Parlayan kart şeridin ortasına kendiliğinden kaysın (sayfa aşağı-yukarı oynamadan)
+  const card=k&&document.querySelector(`#pcards .pcard[data-k="${k}"]`), row=$("pcards");
+  if(card) row.scrollTo({left:card.offsetLeft-row.offsetLeft-(row.clientWidth-card.clientWidth)/2, behavior:"smooth"});
 }
 function stopPromo(){
   if(!promoRun) return;
@@ -1180,6 +1186,8 @@ $("promoBtn").onclick=async()=>{
   stopSpeech(); spokenUpTo=0;
   const run=promoRun=Date.now();
   $("promoBtn").textContent="■ Durdur";
+  // Tanıtım başlarken kutu ekrana tam gelsin; sonra kullanıcı hiç kaydırmak zorunda kalmasın
+  document.querySelector(".promo").scrollIntoView({behavior:"smooth", block:"center"});
   for(const [k,text] of PROMO){
     if(run!==promoRun) return;
     promoMark(k,text);
