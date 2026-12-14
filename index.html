@@ -1277,7 +1277,7 @@ function showView(v){
   if(plan){ renderPlanner(); if(location.hash!=="#plan") history.replaceState(null,"","#plan"); }
   else if(note){ openNotes(); if(location.hash!=="#not") history.replaceState(null,"","#not"); }
   else if(code){ openCode(); if(location.hash!=="#kod") history.replaceState(null,"","#kod"); }
-  else if(location.hash) history.replaceState(null,"",location.pathname);
+  else if(location.hash && !/^#(holo$|telefon=)/.test(location.hash)) history.replaceState(null,"",location.pathname);   // Holo Mod ve telefon bağlantısı adresi korunur
 }
 $("planNav").onclick=()=>{ showView("plan"); app.classList.remove("drawer"); };
 planner.addEventListener("click",e=>{ if(!e.target.closest("#menuBtn2")) app.classList.remove("drawer"); });
@@ -2361,6 +2361,9 @@ if(wide()) input.focus();
 }
 </script>
 <script src="/nabiz.js" defer></script>
-<script src="/holo.js?v=13" defer></script>
+<script src="/holo.js?v=20" defer></script>
+<script src="/holo-sistem.js?v=20" defer></script>
+<script src="/holo-araclar.js?v=20" defer></script>
+<script src="/holo-medya.js?v=20" defer></script>
 </body>
 </html>
