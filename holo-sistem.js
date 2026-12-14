@@ -490,7 +490,7 @@ Bu uygulamada tek asistan sensin; geçilecek başka bir asistan yok. Kullanıcı
       listele();
     },
   });
-  tanim({ sekme: "SES", k: "yankiEngel", tur: "anahtar", etiket: "YANKI ENGELLEME", aciklama: "Açıkken asistan konuşurken de seni duyar, sözünü kesebilirsin. Mikrofon düzgün çalışmıyorsa kapatmayı dene.", varsayilan: true });
+  tanim({ sekme: "SES", k: "yankiEngel", tur: "anahtar", etiket: "SÖZÜNÜ KESME", aciklama: "NOVA hoparlörden konuşurken kendi sesini duymasın diye o sırada söylenenleri dinlemez; yalnızca \"dur\", \"sus\" ya da \"NOVA\" dersen susar ve seni dinler. Kapatırsan konuşması bitene kadar hiç kesilmez. Kulaklık takıyorsan üstteki 🎧 düğmesini aç: o zaman istediğin an araya girebilirsin.", varsayilan: true });
   tanim({
     sekme: "SES", k: "sesLab", tur: "ozel", etiket: "SES LABORATUVARI", render(el) {
       el.innerHTML = `<div class="hk-a"><div>SES LABORATUVARI<br><small>Her efekti dinle. Efektler kapalıyken de burada çalar.</small></div>

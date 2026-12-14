@@ -276,10 +276,12 @@
       const u = new SpeechSynthesisUtterance(p.trim()); u.lang = dil === "en" ? "en-US" : "tr-TR"; const v = sesSec(dil); if (v) u.voice = v;
       u.pitch = k.ses && k.ses.pitch || 1; u.rate = k.ses && k.ses.rate || 1; u.volume = hacim;
       if (i === 0) u.onstart = () => { if (no === konusmaNo) { durumYaz("konusuyor"); H.olay.emit("konusma-basla"); } };
-      if (i === birlesik.length - 1) u.onend = u.onerror = () => { if (no === konusmaNo) { durumYaz(awake ? "bekliyor" : "uyku"); H.olay.emit("konusma-bitti"); } };
+      if (i === birlesik.length - 1) u.onend = u.onerror = () => { if (no === konusmaNo) { durumYaz(awake ? "bekliyor" : "uyku"); H.olay.emit("konusma-bitti"); yankiTemizle(); } };
       try { speechSynthesis.speak(u); } catch { }
     });
   };
+  // NOVA susunca: konuşurken mikrofona dolan sesi (kendi yankısı) tanıyıcıdan at, temiz başla
+  function yankiTemizle() { if (headset) return; buf = ""; araMetin = ""; clearTimeout(doneT); try { if (rec && recOn) rec.abort(); } catch { } }
   function sus() { konusmaNo++; try { speechSynthesis.cancel(); } catch { } try { NOVA.stop(); } catch { } if (durum === "konusuyor") { durumYaz(awake ? "bekliyor" : "uyku"); H.olay.emit("konusma-bitti"); } }
 
   // ================= yapay zekâ: araç döngüsü =================
@@ -414,14 +416,18 @@
   // Çok sık geçen kısa sözcükler yankı karşılaştırmasında sayılmaz ("bir", "için" gibi ortak kelimeler yüzünden
   // kullanıcının cevabı NOVA'nın kendi sesi sanılıp atılmasın)
   const SIK = new Set("bir için ama ben sen biz siz onu bunu şunu çok daha var yok evet hayır tamam olur nasıl neden niye ile gibi kadar şimdi sonra önce bana sana the and you".split(" "));
+  // Kelime kökü: tanıyıcı ekleri sık sık yanlış duyar ("hava durumunu" ↔ "hava durumu"); ilk 5 harf karşılaştırılır
+  const kok = w => w.slice(0, 5);
   function isEcho(heard, strict) {
     const h = words(heard).filter(w => !SIK.has(w)); if (!h.length) return false;
     const now = performance.now();
-    if (headset || now - lastSpeakAt > 2500) return false;   // yankı yalnızca NOVA konuşurken ya da hemen ardından gelir
-    const sp = new Set(words(spokenLog.filter(x => now - x[0] < 20000).map(x => x[1]).join(" ") + " " + lastSpoken).filter(w => !SIK.has(w)));
-    const oran = h.filter(w => sp.has(w)).length / h.length;
-    return h.length >= 2 ? oran >= (strict ? .5 : .7) : strict && oran === 1;
+    if (headset || now - lastSpeakAt > 4000) return false;   // yankı yalnızca NOVA konuşurken ya da hemen ardından gelir
+    const sp = new Set(words(spokenLog.filter(x => now - x[0] < 30000).map(x => x[1]).join(" ") + " " + lastSpoken).filter(w => !SIK.has(w)).map(kok));
+    const oran = h.filter(w => sp.has(kok(w))).length / h.length;
+    return oran >= (strict ? .34 : .5);
   }
+  // NOVA konuşurken yalnızca bu sözlerle sözü kesilir (hoparlörden gelen kendi sesi asla "kullanıcı" sayılmasın)
+  const KES = /\b(dur|durdur|sus|yeter|kes|bekle|tamam tamam|nova)\b/i;
   const micIzinli = () => H.ayar.al("mikrofon") !== false;
   // KONUŞMA TANIMA: cümle, sen 1,3 sn susunca biter (ara sonuçlar da sayılır; tanıyıcı yeniden başlarken
   // yarım kalan söz kaybolmaz).
@@ -461,12 +467,17 @@
       let fin = "", it = "", alt = [];
       for (let i = ev.resultIndex; i < ev.results.length; i++) { const x = ev.results[i]; if (x.isFinal) { fin += x[0].transcript; for (let j = 1; j < x.length; j++) alt.push(x[j].transcript); } else it += x[0].transcript; }
       const heard = (fin + " " + it).trim(); if (!heard) return; lastHeard = performance.now();
-      const talking = (window.speechSynthesis && speechSynthesis.speaking) || performance.now() - lastSpeakAt < 1200;
+      const talking = (window.speechSynthesis && speechSynthesis.speaking) || performance.now() - lastSpeakAt < 1500;
       if (talking) {
-        if (!yankiKoru() && !headset) return;
-        if (isEcho(heard, true)) return;
-        if (words(buf + " " + heard).length < (headset ? 1 : 2)) { if (fin.trim()) buf += fin.trim() + " "; return; }   // söz kesme için en az iki kelime; ilk kelimeyi de sakla
-        sus();   // gerçekten sen konuşuyorsun → NOVA susar
+        // HOPARLÖR: NOVA konuşurken duyulan her şey büyük olasılıkla kendi sesidir; bir kenara atılır.
+        // Yalnızca "dur", "sus", "NOVA" gibi kesme sözleri (NOVA'nın o an söylediği cümlede geçmiyorsa) onu susturur.
+        // KULAKLIK modunda yankı olmadığından her söz NOVA'nın sözünü keser.
+        if (headset) { sus(); }
+        else {
+          const m = heard.match(KES);
+          if (m && yankiKoru() && !new RegExp("\\b" + m[1] + "\\b", "i").test(lastSpoken)) { sus(); buf = ""; araMetin = ""; clearTimeout(doneT); ipucu("🎤 Sustum, dinliyorum"); }
+          return;
+        }
       } else if (isEcho(heard)) return;
       // Uykudayken uyandırma sözü ikinci tahminde de aranır ("nova" bazen "nowa", "nuva" diye çözülür)
       if (!awake && fin && !UYANDIR.test(fin) && alt.some(a => UYANDIR.test(a))) fin = "nova " + fin;
