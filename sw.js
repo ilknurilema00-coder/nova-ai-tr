@@ -1,5 +1,5 @@
 // NOVA AI Türkiye — uygulama önbelleği (çevrimdışı açılış + hızlı yükleme)
-const CACHE = "nova-v22";
+const CACHE = "nova-v23";
 const SHELL = ["/", "/favicon.svg", "/manifest.webmanifest", "/icon-192.png", "/icon-512.png"];
 
 self.addEventListener("install", e => {
@@ -10,7 +10,7 @@ self.addEventListener("activate", e => {
 });
 self.addEventListener("fetch", e => {
   const url = new URL(e.request.url);
-  if (e.request.method !== "GET" || url.origin !== location.origin || url.pathname.startsWith("/api/") || url.pathname.endsWith(".js")) return; // beyin istekleri hep canlı
+  if (e.request.method !== "GET" || url.origin !== location.origin || url.pathname.startsWith("/api/") || url.pathname.endsWith(".js") || url.searchParams.has("surum")) return; // sürüm kontrolü hep canlı, önbelleğe girmez // beyin istekleri hep canlı
   if (e.request.mode === "navigate") {
     // sayfa: önce internet (hep güncel sürüm), yoksa önbellek
     e.respondWith(fetch(e.request).then(r => {

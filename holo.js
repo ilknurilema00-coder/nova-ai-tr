@@ -803,4 +803,28 @@ this.prev=rms;this.floor=this.floor*.97+Math.min(rms,.05)*.03}}registerProcessor
   addEventListener("resize", () => { if (!root.hidden) size(); });
   btn.onclick = open; $("hX").onclick = kapanisla;
   if (location.hash === "#holo") setTimeout(open, 0);   // modüller yüklensin diye bir tur sonra
+
+  // ================= kendiliğinden güncelleme =================
+  // İndirilen uygulama (PWA) arka planda açık kalınca eski sürümle çalışmayı sürdürebiliyor. Uygulama öne gelince
+  // ve yarım saatte bir sitedeki sürüm numarasına bakılır; yeni sürüm varsa sayfa kendini yeniler (Holo açıkken ya da
+  // bir şey yazılıyorken yenilemez, onun yerine "Yenile" düğmesi gösterir).
+  const surumBul = html => { const m = String(html).match(/holo\.js\?v=(\d+)/); return m ? m[1] : ""; };
+  const buSurum = (() => { const sc = [...document.scripts].find(x => /holo\.js\?v=/.test(x.src || "")); return sc ? surumBul(sc.src) : ""; })();
+  let surumBakildi = 0, surumUyarisi = null;
+  async function surumKontrol() {
+    if (!buSurum || !navigator.onLine || Date.now() - surumBakildi < 60000) return; surumBakildi = Date.now();
+    let yeni = ""; try { yeni = surumBul(await (await fetch("/?surum=" + Date.now(), { cache: "no-store" })).text()); } catch { return; }
+    if (!yeni || yeni === buSurum) return;
+    const yaziyor = /^(INPUT|TEXTAREA)$/.test((document.activeElement || {}).tagName || "") && (document.activeElement.value || "").trim();
+    if (root.hidden && !yaziyor && !mesgul) { try { sessionStorage.setItem("nova.guncellendi", yeni); } catch { } location.reload(); return; }
+    if (surumUyarisi) return;
+    surumUyarisi = document.createElement("button"); surumUyarisi.type = "button"; surumUyarisi.textContent = "🔄 NOVA'nın yeni sürümü hazır · Yenile";
+    surumUyarisi.style.cssText = "position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:9500;background:#0f2a4a;color:#e9f1ff;border:1px solid #43d9ff;border-radius:999px;padding:9px 16px;font:700 14px Manrope,system-ui,sans-serif;box-shadow:0 0 20px #43d9ff55;cursor:pointer";
+    surumUyarisi.onclick = () => { const h = !root.hidden; location.replace(location.pathname + (h ? "#holo" : "")); location.reload(); };
+    document.body.appendChild(surumUyarisi);
+  }
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) surumKontrol(); });
+  addEventListener("focus", surumKontrol); addEventListener("online", surumKontrol);
+  setInterval(surumKontrol, 30 * 60e3); setTimeout(surumKontrol, 8000);
+  try { if (sessionStorage.getItem("nova.guncellendi")) { sessionStorage.removeItem("nova.guncellendi"); setTimeout(() => { const t = document.createElement("div"); t.textContent = "✨ NOVA güncellendi"; t.style.cssText = "position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:9500;background:#0f2a4a;color:#e9f1ff;border:1px solid #43d9ff;border-radius:999px;padding:8px 14px;font:700 13px Manrope,system-ui,sans-serif"; document.body.appendChild(t); setTimeout(() => t.remove(), 3500); }, 800); } } catch { }
 })();
