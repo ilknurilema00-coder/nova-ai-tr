@@ -54,6 +54,7 @@ Türkçe konuşan, sesli cevap veren ücretsiz yapay zekâ asistanı — **[nova
 - 💻 Kod alanı: Python (Pyodide), JavaScript, HTML/CSS canlı önizleme, SQL (SQLite) — tarayıcıda çalışır; input() desteği, Türkçe hata ipuçları, "Hatayı NOVA'ya sor", örnek kodlar, dosya indirme, hesapla eşitleme
 - 👤 Hesaplar: e-posta ya da kullanıcı adı + şifre, kurtarma kodu ile "Şifremi unuttum", sohbetler her cihazda
 - 🧠 Kalıcı öğrenme ("artık bana … de"), yazım düzeltme, Atatürk modu (Türk Bayrağı Kanunu ölçüleri)
+- 🖐️ **Holo Mod** (tam ekran sesli asistan): alkışla/"NOVA" deyince uyanır, sürekli dinler, araç kullanarak iş yapar — zamanlayıcı, kronometre, anımsatıcı, takvim, not, hafıza, hava durumu, harita ve yol tarifi, kamerayla ve ekranı görerek cevap, sohbete fotoğraf/PDF/Word/Excel/video ekleme, txt/csv/Word dosyası oluşturma, bağlı klasörde dosya bulma, YouTube/Spotify/Netflix, WhatsApp mesajı hazırlama, sessizlikte kendiliğinden konuşma, su ve mola hatırlatması, el hareketleriyle kontrol, telefonu QR ile bağlayıp uzaktan komut. Ayrıntı: `docs/HOLO-API.md`
 - 📲 Uygulama olarak yüklenebilir (PWA), 💬 geri bildirim formu
 
 ## Dosyalar
