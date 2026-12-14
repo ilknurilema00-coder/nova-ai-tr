@@ -364,7 +364,11 @@
     const kisa = (cevap) => { H.yaz("sen", text); H.olay.emit("kullanici-soz", text); H.yaz("asistan", cevap); H.olay.emit("asistan-soz", cevap); H.soyle(cevap); return cevap; };
     // Anında yapılan kısa komutlar (yapay zekâya gitmeden, gecikmesiz)
     if (/^(uyu|uyku moduna geç|iyi geceler)\b/.test(low)) { kisa("İyi geceler."); setTimeout(sleep, 900); return "İyi geceler."; }
-    if (/^(çık|holo ?moddan çık)\b/.test(low) && !o.uzaktan) { close(); return ""; }
+    // "Kapat", "NOVA'yı kapat", "görüşürüz": Holo Mod tamamen kapanır, mikrofon da bırakılır
+    const kapatSoz = /^(nova'?(yı|yi)?\s+|holo ?mod('?u)?\s+|kendini\s+|sistemi\s+)?(kapat|kapan|kapatabilirsin|çık|çıkış yap)( lütfen)?[.!]?$|^(holo ?moddan çık|görüşürüz|hoşça kal|güle güle|bay bay)[.!]?$/;
+    if (kapatSoz.test(low)) { kisa("Kapatıyorum. Mikrofon da kapandı."); kapatSonra("kapat"); return ""; }
+    // "Mikrofonu kapat", "beni dinleme": Holo açık kalır ama hiç dinlemez (🎤'ye basınca yeniden dinler)
+    if (/^(mikrofonu|dinlemeyi|sesi dinlemeyi) (kapat|kapa|durdur)|^beni dinleme|^dinlemeyi bırak/.test(low)) { kisa("Tamam, artık dinlemiyorum. Yeniden konuşmak için 🎤'ye bas."); kapatSonra("mikrofon"); return ""; }
     if (/^(sus|dur|yeter|tamam sus)$/.test(low)) { sus(); return ""; }
     if (/(serbest|el kontrol|el takib|eller)/.test(low) && /(aç|başlat|kapat|kapa|durdur|gizle|mod)/.test(low)) {
       if (/(kapat|kapa|durdur|gizle)/.test(low)) { if (camOn) camStop(); return kisa("Eller serbest modu kapandı."); }
@@ -397,6 +401,17 @@
     if (text) { H.yaz("sen", text); H.olay.emit("kullanici-soz", text); }
     return yapayZeka(text || "Eklediğim dosyalara bak.");
   }
+  // Söylenen veda cümlesi bitince kapat (cümleyi yarıda kesmemek için en fazla 3 sn bekler)
+  function kapatSonra(tur) {
+    if (tur === "mikrofon") { stopRec(); noMic = true; clapOff(); durumYaz(awake ? "bekliyor" : "uyku"); $("hMic").classList.remove("on"); }
+    const t0 = performance.now();
+    const bak = () => { const konusuyor = window.speechSynthesis && speechSynthesis.speaking; if (konusuyor && performance.now() - t0 < 3000) return setTimeout(bak, 200);
+      if (tur === "kapat") close(); else if (tur === "uyu") sleep(); else ipucu("🔇 Mikrofon kapalı · 🎤'ye basınca yeniden dinlerim"); };
+    setTimeout(bak, 300);
+  }
+  // Yapay zekâ, kullanıcı başka sözlerle kapatmak/susturmak isterse bunu çağırabilir
+  H.arac({ name: "close_assistant", description: "Kullanıcı NOVA'yı / Holo Mod'u kapatmak, dinlemeyi bırakmasını ya da uyumasını isterse çağır. mode: 'kapat' = Holo Mod tamamen kapanır (mikrofon dahil), 'mikrofon' = açık kalır ama dinlemez, 'uyu' = uyku (yalnızca 'NOVA' sözünü bekler). Önce kısa bir veda cümlesi söyle.", parameters: { type: "object", properties: { mode: { type: "string", enum: ["kapat", "mikrofon", "uyu"] } }, required: ["mode"] } },
+    async ({ mode }) => { const m = ["kapat", "mikrofon", "uyu"].includes(mode) ? mode : "kapat"; kapatSonra(m); return m === "kapat" ? "Holo Mod birazdan kapanacak; mikrofon da kapanacak." : m === "mikrofon" ? "Mikrofon kapatıldı; kullanıcı 🎤'ye basınca yeniden dinler." : "Uyku moduna geçiliyor."; });
   $("hF").addEventListener("submit", e => { e.preventDefault(); const v = $("hIn").value; $("hIn").value = ""; ask(v); });
   $("hAt").onclick = () => H.olay.emit("ek-sec");
   ["keydown", "pointerdown", "wheel"].forEach(t => root.addEventListener(t, () => H.olay.emit("etkinlik"), { passive: true }));
@@ -722,7 +737,7 @@
   }
   function close() {
     root.hidden = true; cancelAnimationFrame(raf); raf = 0; clearInterval(clockT); paneller.forEach(p => { clearInterval(p.t); p.t = 0; });
-    camStop(); clapOff(); stopRec(); sleep(); [...katmanlar].forEach(k => k.kapat()); guvenli(H.ses, "kapat"); H.olay.emit("kapat");
+    camStop(); clapOff(); stopRec(); clearTimeout(bekciT); sleep(); [...katmanlar].forEach(k => k.kapat()); guvenli(H.ses, "kapat"); H.olay.emit("kapat");
     try { if (document.fullscreenElement) document.exitFullscreen(); } catch { }
     if (location.hash === "#holo") history.replaceState(null, "", location.pathname);
   }
