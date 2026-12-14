@@ -349,6 +349,9 @@
   // ================= komutlar =================
   let awake = false, wokeAt = 0, lastHeard = 0, lastSnap = 0;
   let headset = H.depo.al("kulaklik", false) === true || (() => { try { return localStorage.getItem("nova.holo.kulaklik") === "1"; } catch { return false; } })();
+  // 5 dakika hiç konuşulmazsa (ve NOVA meşgul değilse) uyku: odadaki sesler boşuna yapay zekâya gitmesin
+  setInterval(() => { if (awake && !root.hidden && !mesgul && durum !== "konusuyor" && performance.now() - Math.max(lastHeard, wokeAt, sonEtkinlik) > 5 * 60e3) { sleep(); ipucu("💤 Uykuya geçtim · \"NOVA\" de ya da alkışla"); } }, 20000);
+  let sonEtkinlik = 0; H.olay.on("etkinlik", () => { sonEtkinlik = performance.now(); });
   function wake() { if (awake) return; awake = true; wokeAt = performance.now(); durumYaz("bekliyor"); H.olay.emit("uyan"); ipucu("Dinliyorum…"); H.soyle(kisi().selam || "Efendim?"); startRec(); }
   function sleep() { awake = false; sus(); durumYaz("uyku"); H.olay.emit("uyu"); ipucu("💤 Uyku modu · alkışla ya da \"NOVA\" de, uyansın"); }
   const panelBul = low => { const m = low.match(/(plan|not|defter|python|kod alanı|borsa|piyasa|altın paneli|döviz paneli|saat paneli|hava paneli|ajanda|takvim paneli|zamanlayıcı paneli|harita|kamera paneli|medya paneli|sistem paneli)/); if (!m) return null; const w = m[1]; return /plan/.test(w) ? "plan" : /not|defter/.test(w) ? "notlar" : /python|kod/.test(w) ? "py" : /borsa|piyasa|altın|döviz/.test(w) ? "piyasa" : /saat/.test(w) ? "saat" : /hava/.test(w) ? "hava" : /ajanda|takvim/.test(w) ? "ajanda" : /zamanlayıcı/.test(w) ? "zamanlayici" : /harita/.test(w) ? "harita" : /kamera/.test(w) ? "kamera" : /medya/.test(w) ? "medya" : /sistem/.test(w) ? "sistem" : null; };
@@ -408,38 +411,81 @@
   }
   setInterval(() => { if (window.speechSynthesis && (speechSynthesis.speaking || speechSynthesis.pending)) lastSpeakAt = performance.now(); }, 100);
   const yankiKoru = () => H.ayar.al("yankiEngel") !== false;
+  // Çok sık geçen kısa sözcükler yankı karşılaştırmasında sayılmaz ("bir", "için" gibi ortak kelimeler yüzünden
+  // kullanıcının cevabı NOVA'nın kendi sesi sanılıp atılmasın)
+  const SIK = new Set("bir için ama ben sen biz siz onu bunu şunu çok daha var yok evet hayır tamam olur nasıl neden niye ile gibi kadar şimdi sonra önce bana sana the and you".split(" "));
   function isEcho(heard, strict) {
-    const h = words(heard); if (!h.length) return true;
+    const h = words(heard).filter(w => !SIK.has(w)); if (!h.length) return false;
     const now = performance.now();
-    if (headset || now - lastSpeakAt > 4000) return false;
-    const sp = new Set(words(spokenLog.filter(x => now - x[0] < 30000).map(x => x[1]).join(" ") + " " + lastSpoken));
-    return h.filter(w => sp.has(w)).length / h.length >= (strict ? .34 : .5);
+    if (headset || now - lastSpeakAt > 2500) return false;   // yankı yalnızca NOVA konuşurken ya da hemen ardından gelir
+    const sp = new Set(words(spokenLog.filter(x => now - x[0] < 20000).map(x => x[1]).join(" ") + " " + lastSpoken).filter(w => !SIK.has(w)));
+    const oran = h.filter(w => sp.has(w)).length / h.length;
+    return h.length >= 2 ? oran >= (strict ? .5 : .7) : strict && oran === 1;
   }
   const micIzinli = () => H.ayar.al("mikrofon") !== false;
-  function startRec() {
-    if (!SR || recOn || noMic || root.hidden || !micIzinli()) return;
-    rec = new SR(); rec.lang = H.ayar.al("dil") === "en" ? "en-US" : "tr-TR"; rec.continuous = true; rec.interimResults = true;
-    rec.onstart = () => { recOn = true; $("hMic").classList.add("on"); };
-    rec.onresult = ev => {
-      let fin = "", it = "";
-      for (let i = ev.resultIndex; i < ev.results.length; i++) { const r = ev.results[i]; if (r.isFinal) fin += r[0].transcript; else it += r[0].transcript; }
-      const heard = (fin + " " + it).trim(); if (!heard) return; lastHeard = performance.now();
-      const talking = (window.speechSynthesis && speechSynthesis.speaking) || performance.now() - lastSpeakAt < 1500;
-      if (talking) { if (!yankiKoru() && !headset) return; if (isEcho(heard, true) || words(heard).length < (headset ? 1 : 3)) return; sus(); }   // gerçekten sen konuşuyorsan → NOVA susar
-      else if (isEcho(heard)) return;
-      if (awake) { durumYaz("dinliyor"); ipucu("🎤 " + (buf + fin + " " + it).trim()); }
-      clearTimeout(doneT);
-      if (fin.trim()) buf += fin.trim() + " ";
-      doneT = setTimeout(() => { const t = buf.trim(); buf = ""; if (durum === "dinliyor") durumYaz("bekliyor"); ipucu(""); if (t && !isEcho(t)) handle(t); }, fin.trim() ? 800 : 1600);
-    };
-    rec.onerror = ev => { if (ev.error === "not-allowed" || ev.error === "service-not-allowed") { noMic = true; ipucu("Mikrofon izni yok — adres çubuğundaki 🔒 simgesinden mikrofona izin ver, sonra 🎤 düğmesine bas. Yazarak da konuşabilirsin."); } };
-    rec.onend = () => { recOn = false; $("hMic").classList.remove("on"); if (!root.hidden && !noMic && micIzinli()) setTimeout(startRec, 200); };
-    try { rec.start(); } catch { }
+  // KONUŞMA TANIMA: cümle, sen 1,3 sn susunca biter (ara sonuçlar da sayılır; tanıyıcı yeniden başlarken
+  // yarım kalan söz kaybolmaz). Seçili mikrofon destekleniyorsa tanıyıcıya da verilir.
+  let araMetin = "", micIz = null;
+  const SON_SESSIZLIK = 1300;
+  function cumleBitir() {
+    clearTimeout(doneT);
+    const t = (buf + " " + araMetin).replace(/\s+/g, " ").trim(); buf = ""; araMetin = "";
+    if (durum === "dinliyor") durumYaz(awake ? "bekliyor" : "uyku"); ipucu("");
+    if (t && !isEcho(t)) handle(t);
   }
-  function stopRec() { try { rec && (rec.onend = null, rec.abort()); } catch { } recOn = false; $("hMic").classList.remove("on"); }
+  async function tanimaIzi() {   // ayarlardaki mikrofon (Chrome'un yeni sürümleri tanıyıcıya ses izi verilmesini destekler)
+    const aygit = H.ayar.al("mikrofonAygit"); if (!aygit) return null;
+    try { if (micIz && micIz.readyState === "live" && micIz._aygit === aygit) return micIz; const s = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: { exact: aygit } } }); micIz = s.getAudioTracks()[0]; micIz._aygit = aygit; return micIz; } catch { return null; }
+  }
+  async function startRec() {
+    if (!SR || recOn || noMic || root.hidden || !micIzinli()) return;
+    recOn = true;   // aynı anda iki tanıyıcı açılmasın
+    const r = rec = new SR(); r.lang = H.ayar.al("dil") === "en" ? "en-US" : "tr-TR"; r.continuous = true; r.interimResults = true; r.maxAlternatives = 3;
+    r.onstart = () => { $("hMic").classList.add("on"); };
+    r.onresult = ev => {
+      let fin = "", it = "", alt = [];
+      for (let i = ev.resultIndex; i < ev.results.length; i++) { const x = ev.results[i]; if (x.isFinal) { fin += x[0].transcript; for (let j = 1; j < x.length; j++) alt.push(x[j].transcript); } else it += x[0].transcript; }
+      const heard = (fin + " " + it).trim(); if (!heard) return; lastHeard = performance.now();
+      const talking = (window.speechSynthesis && speechSynthesis.speaking) || performance.now() - lastSpeakAt < 1200;
+      if (talking) {
+        if (!yankiKoru() && !headset) return;
+        if (isEcho(heard, true)) return;
+        if (words(buf + " " + heard).length < (headset ? 1 : 2)) { if (fin.trim()) buf += fin.trim() + " "; return; }   // söz kesme için en az iki kelime; ilk kelimeyi de sakla
+        sus();   // gerçekten sen konuşuyorsun → NOVA susar
+      } else if (isEcho(heard)) return;
+      // Uykudayken uyandırma sözü ikinci tahminde de aranır ("nova" bazen "nowa", "nuva" diye çözülür)
+      if (!awake && fin && !UYANDIR.test(fin) && alt.some(a => UYANDIR.test(a))) fin = "nova " + fin;
+      if (fin.trim()) buf += fin.trim() + " ";
+      araMetin = it.trim();
+      if (awake) { durumYaz("dinliyor"); ipucu("🎤 " + (buf + araMetin).trim()); }
+      else ipucu("👂 " + (buf + araMetin).trim().slice(-80));
+      clearTimeout(doneT); doneT = setTimeout(cumleBitir, SON_SESSIZLIK);
+    };
+    r.onerror = ev => {
+      if (ev.error === "not-allowed" || ev.error === "service-not-allowed") { noMic = true; ipucu("Mikrofon izni yok — adres çubuğundaki 🔒 simgesinden mikrofona izin ver, sonra 🎤 düğmesine bas. Yazarak da konuşabilirsin."); }
+      else if (ev.error === "audio-capture") ipucu("Mikrofon bulunamadı ya da başka bir uygulama kullanıyor. Ayarlar › SES'ten mikrofonu kontrol et.");
+      else if (ev.error === "network") ipucu("Konuşma tanıma için internet gerekiyor; bağlantı gelince yeniden dinlerim.");
+    };
+    r.onend = () => {
+      if (rec !== r) return;
+      recOn = false; $("hMic").classList.remove("on");
+      if (buf.trim() || araMetin.trim()) cumleBitir();   // tanıyıcı kapanırken yarım kalan sözü at(ma): gönder
+      if (!root.hidden && !noMic && micIzinli()) setTimeout(startRec, 150);
+    };
+    const iz = await tanimaIzi();
+    try { if (iz) r.start(iz); else r.start(); } catch { try { r.start(); } catch { recOn = false; } }
+  }
+  function stopRec() { const r = rec; rec = null; try { r && r.abort(); } catch { } recOn = false; clearTimeout(doneT); buf = ""; araMetin = ""; $("hMic").classList.remove("on"); }
+  const UYANDIR = /^\s*(hey\s+|merhaba\s+|selam\s+)?(nova|nowa|noova|nuva|nva|neva|nova'?y[ıa]|uyan)\b/i;
   function handle(t) {
     H.olay.emit("etkinlik");
-    if (!awake) { const m = t.match(/^\s*(nova|uyan)\S*[\s,]*/i); if (!m) return; wake(); const rest = t.slice(m[0].length); if (words(rest).length >= 1) setTimeout(() => ask(rest), 700); return; }
+    if (!awake) {
+      const m = t.match(UYANDIR);
+      if (!m) { ipucu("💤 Uykudayım · \"NOVA\" diye başla ya da alkışla"); return; }
+      wake(); const rest = t.slice(m[0].length).replace(/^[\s,.!?]+/, "");
+      if (words(rest).length >= 1) setTimeout(() => ask(rest), 600);
+      return;
+    }
     ask(t);
   }
   function micDegistir() { if (recOn) { stopRec(); noMic = true; H.ayar.yaz("mikrofon", false); ipucu("Mikrofon kapalı · yazarak konuşabilirsin"); } else { noMic = false; if (H.ayar.al("mikrofon") === false) H.ayar.yaz("mikrofon", true); wake(); startRec(); } }
@@ -454,7 +500,9 @@
     if (clapBekle) return; clapBekle = true;   // izin sorulurken ikinci kez açılmasın
     try {
       const aygit = H.ayar.al("mikrofonAygit");
-      clapStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, ...(aygit ? { deviceId: { exact: aygit } } : {}) } }).catch(() => navigator.mediaDevices.getUserMedia({ audio: true }));
+      // Konuşma tanımayla aynı ses işlemesi (yankı engelleme/kazanç açık): aynı mikrofonu farklı ayarlarla ikinci kez açmak
+      // bazı bilgisayarlarda tanıyıcıya giden sesi bozuyor, NOVA'nın seni duymasını zorlaştırıyordu.
+      clapStream = await navigator.mediaDevices.getUserMedia({ audio: aygit ? { deviceId: { exact: aygit } } : true }).catch(() => navigator.mediaDevices.getUserMedia({ audio: true }));
       const ac = new AudioContext(); try { await ac.resume(); } catch { } const an = ac.createAnalyser(); an.fftSize = 1024; ac.createMediaStreamSource(clapStream).connect(an);
       const b = new Float32Array(an.fftSize); let floor = .01, prev = 0, last = 0, cand = null;
       const loop = () => {
@@ -636,7 +684,8 @@
     if (location.hash !== "#holo") history.replaceState(null, "", "#holo");
     if (!navigator.onLine) hataGoster("İNTERNET YOK");
     if (!log.children.length) { const son = gecmis.filter(m => (m.role === "user" && !/^\(Sistem notu/.test(m.content)) || (m.role === "assistant" && m.content)).slice(-6); for (const m of son) H.yaz(m.role === "user" ? "sen" : "asistan", String(m.content).split("\n\n[Ek ")[0]); }
-    ipucu("💤 Uyku modu · alkışla ya da \"NOVA\" de, uyansın");
+    // Holo Mod'u sen açtın: uykuda başlamaz, hemen dinler (uyku: "uyu" de, çift şıklat ya da 5 dk sessiz kal)
+    awake = true; wokeAt = performance.now(); durumYaz("bekliyor"); H.olay.emit("uyan"); ipucu("🎤 Dinliyorum · konuşabilirsin");
     guvenli(H.ses, "ac"); H.olay.emit("ac");
     if (!clapStream && !headset) clapOn();
     noMic = false; startRec();
