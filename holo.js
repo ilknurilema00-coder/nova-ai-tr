@@ -276,10 +276,12 @@
       const u = new SpeechSynthesisUtterance(p.trim()); u.lang = dil === "en" ? "en-US" : "tr-TR"; const v = sesSec(dil); if (v) u.voice = v;
       u.pitch = k.ses && k.ses.pitch || 1; u.rate = k.ses && k.ses.rate || 1; u.volume = hacim;
       if (i === 0) u.onstart = () => { if (no === konusmaNo) { durumYaz("konusuyor"); H.olay.emit("konusma-basla"); } };
-      if (i === birlesik.length - 1) u.onend = u.onerror = () => { if (no === konusmaNo) { durumYaz(awake ? "bekliyor" : "uyku"); H.olay.emit("konusma-bitti"); } };
+      if (i === birlesik.length - 1) u.onend = u.onerror = () => { if (no === konusmaNo) { durumYaz(awake ? "bekliyor" : "uyku"); H.olay.emit("konusma-bitti"); yankiTemizle(); } };
       try { speechSynthesis.speak(u); } catch { }
     });
   };
+  // NOVA susunca: konuşurken mikrofona dolan sesi (kendi yankısı) tanıyıcıdan at, temiz başla
+  function yankiTemizle() { if (headset) return; buf = ""; araMetin = ""; clearTimeout(doneT); try { if (rec && recOn) rec.abort(); } catch { } }
   function sus() { konusmaNo++; try { speechSynthesis.cancel(); } catch { } try { NOVA.stop(); } catch { } if (durum === "konusuyor") { durumYaz(awake ? "bekliyor" : "uyku"); H.olay.emit("konusma-bitti"); } }
 
   // ================= yapay zekâ: araç döngüsü =================
@@ -362,7 +364,11 @@
     const kisa = (cevap) => { H.yaz("sen", text); H.olay.emit("kullanici-soz", text); H.yaz("asistan", cevap); H.olay.emit("asistan-soz", cevap); H.soyle(cevap); return cevap; };
     // Anında yapılan kısa komutlar (yapay zekâya gitmeden, gecikmesiz)
     if (/^(uyu|uyku moduna geç|iyi geceler)\b/.test(low)) { kisa("İyi geceler."); setTimeout(sleep, 900); return "İyi geceler."; }
-    if (/^(çık|holo ?moddan çık)\b/.test(low) && !o.uzaktan) { close(); return ""; }
+    // "Kapat", "NOVA'yı kapat", "görüşürüz": Holo Mod tamamen kapanır, mikrofon da bırakılır
+    const kapatSoz = /^((tamam|peki|teşekkürler|sağ ol|eyvallah)[\s,]+)?(nova[\s,]+)?(nova'?(yı|yi)?\s+|holo ?mod('?u)?\s+|kendini\s+|sistemi\s+|artık\s+|şimdi\s+)?(kapat|kapan|kapatabilirsin|çık|çıkış yap)( lütfen)?[.!]?$|^(holo ?moddan çık|görüşürüz|hoşça kal|güle güle|bay bay)[.!]?$/;
+    if (kapatSoz.test(low)) { kisa(saklatAc() ? "Kapatıyorum. Beni yeniden çağırmak için parmağını şaklat." : "Kapatıyorum."); kapatSonra("kapat"); return ""; }
+    // "Mikrofonu kapat", "beni dinleme": Holo açık kalır ama hiç dinlemez (🎤'ye basınca yeniden dinler)
+    if (/^(mikrofonu|dinlemeyi|sesi dinlemeyi) (kapat|kapa|durdur)|^beni dinleme|^dinlemeyi bırak/.test(low)) { kisa("Tamam, artık dinlemiyorum. Yeniden konuşmak için 🎤'ye bas."); kapatSonra("mikrofon"); return ""; }
     if (/^(sus|dur|yeter|tamam sus)$/.test(low)) { sus(); return ""; }
     if (/(serbest|el kontrol|el takib|eller)/.test(low) && /(aç|başlat|kapat|kapa|durdur|gizle|mod)/.test(low)) {
       if (/(kapat|kapa|durdur|gizle)/.test(low)) { if (camOn) camStop(); return kisa("Eller serbest modu kapandı."); }
@@ -395,6 +401,18 @@
     if (text) { H.yaz("sen", text); H.olay.emit("kullanici-soz", text); }
     return yapayZeka(text || "Eklediğim dosyalara bak.");
   }
+  // Söylenen veda cümlesi bitince kapat (cümleyi yarıda kesmemek için en fazla 3 sn bekler)
+  let mikSus = false;   // "mikrofonu kapat" dendi: şaklatma dinlemesi de kapalı kalır
+  function kapatSonra(tur) {
+    if (tur === "mikrofon") { mikSus = true; stopRec(); noMic = true; clapOff(); durumYaz(awake ? "bekliyor" : "uyku"); $("hMic").classList.remove("on"); }
+    const t0 = performance.now();
+    const bak = () => { const konusuyor = window.speechSynthesis && speechSynthesis.speaking; if (konusuyor && performance.now() - t0 < 3000) return setTimeout(bak, 200);
+      if (tur === "kapat") kapanisla(); else if (tur === "uyu") sleep(); else ipucu("🔇 Mikrofon kapalı · 🎤'ye basınca yeniden dinlerim"); };
+    setTimeout(bak, 300);
+  }
+  // Yapay zekâ, kullanıcı başka sözlerle kapatmak/susturmak isterse bunu çağırabilir
+  H.arac({ name: "close_assistant", description: "Kullanıcı NOVA'yı / Holo Mod'u kapatmak, dinlemeyi bırakmasını ya da uyumasını isterse çağır. mode: 'kapat' = Holo Mod tamamen kapanır (mikrofon dahil), 'mikrofon' = açık kalır ama dinlemez, 'uyu' = uyku (yalnızca 'NOVA' sözünü bekler). Önce kısa bir veda cümlesi söyle.", parameters: { type: "object", properties: { mode: { type: "string", enum: ["kapat", "mikrofon", "uyu"] } }, required: ["mode"] } },
+    async ({ mode }) => { const m = ["kapat", "mikrofon", "uyu"].includes(mode) ? mode : "kapat"; kapatSonra(m); return m === "kapat" ? "Holo Mod birazdan kapanacak; mikrofon da kapanacak." : m === "mikrofon" ? "Mikrofon kapatıldı; kullanıcı 🎤'ye basınca yeniden dinler." : "Uyku moduna geçiliyor."; });
   $("hF").addEventListener("submit", e => { e.preventDefault(); const v = $("hIn").value; $("hIn").value = ""; ask(v); });
   $("hAt").onclick = () => H.olay.emit("ek-sec");
   ["keydown", "pointerdown", "wheel"].forEach(t => root.addEventListener(t, () => H.olay.emit("etkinlik"), { passive: true }));
@@ -414,14 +432,18 @@
   // Çok sık geçen kısa sözcükler yankı karşılaştırmasında sayılmaz ("bir", "için" gibi ortak kelimeler yüzünden
   // kullanıcının cevabı NOVA'nın kendi sesi sanılıp atılmasın)
   const SIK = new Set("bir için ama ben sen biz siz onu bunu şunu çok daha var yok evet hayır tamam olur nasıl neden niye ile gibi kadar şimdi sonra önce bana sana the and you".split(" "));
+  // Kelime kökü: tanıyıcı ekleri sık sık yanlış duyar ("hava durumunu" ↔ "hava durumu"); ilk 5 harf karşılaştırılır
+  const kok = w => w.slice(0, 5);
   function isEcho(heard, strict) {
     const h = words(heard).filter(w => !SIK.has(w)); if (!h.length) return false;
     const now = performance.now();
-    if (headset || now - lastSpeakAt > 2500) return false;   // yankı yalnızca NOVA konuşurken ya da hemen ardından gelir
-    const sp = new Set(words(spokenLog.filter(x => now - x[0] < 20000).map(x => x[1]).join(" ") + " " + lastSpoken).filter(w => !SIK.has(w)));
-    const oran = h.filter(w => sp.has(w)).length / h.length;
-    return h.length >= 2 ? oran >= (strict ? .5 : .7) : strict && oran === 1;
+    if (headset || now - lastSpeakAt > 4000) return false;   // yankı yalnızca NOVA konuşurken ya da hemen ardından gelir
+    const sp = new Set(words(spokenLog.filter(x => now - x[0] < 30000).map(x => x[1]).join(" ") + " " + lastSpoken).filter(w => !SIK.has(w)).map(kok));
+    const oran = h.filter(w => sp.has(kok(w))).length / h.length;
+    return oran >= (strict ? .34 : .5);
   }
+  // NOVA konuşurken yalnızca bu sözlerle sözü kesilir (hoparlörden gelen kendi sesi asla "kullanıcı" sayılmasın)
+  const KES = /\b(dur|durdur|sus|yeter|kes|bekle|tamam tamam|nova)\b/i;
   const micIzinli = () => H.ayar.al("mikrofon") !== false;
   // KONUŞMA TANIMA: cümle, sen 1,3 sn susunca biter (ara sonuçlar da sayılır; tanıyıcı yeniden başlarken
   // yarım kalan söz kaybolmaz).
@@ -461,12 +483,17 @@
       let fin = "", it = "", alt = [];
       for (let i = ev.resultIndex; i < ev.results.length; i++) { const x = ev.results[i]; if (x.isFinal) { fin += x[0].transcript; for (let j = 1; j < x.length; j++) alt.push(x[j].transcript); } else it += x[0].transcript; }
       const heard = (fin + " " + it).trim(); if (!heard) return; lastHeard = performance.now();
-      const talking = (window.speechSynthesis && speechSynthesis.speaking) || performance.now() - lastSpeakAt < 1200;
+      const talking = (window.speechSynthesis && speechSynthesis.speaking) || performance.now() - lastSpeakAt < 1500;
       if (talking) {
-        if (!yankiKoru() && !headset) return;
-        if (isEcho(heard, true)) return;
-        if (words(buf + " " + heard).length < (headset ? 1 : 2)) { if (fin.trim()) buf += fin.trim() + " "; return; }   // söz kesme için en az iki kelime; ilk kelimeyi de sakla
-        sus();   // gerçekten sen konuşuyorsun → NOVA susar
+        // HOPARLÖR: NOVA konuşurken duyulan her şey büyük olasılıkla kendi sesidir; bir kenara atılır.
+        // Yalnızca "dur", "sus", "NOVA" gibi kesme sözleri (NOVA'nın o an söylediği cümlede geçmiyorsa) onu susturur.
+        // KULAKLIK modunda yankı olmadığından her söz NOVA'nın sözünü keser.
+        if (headset) { sus(); }
+        else {
+          const m = heard.match(KES);
+          if (m && yankiKoru() && !new RegExp("\\b" + m[1] + "\\b", "i").test(lastSpoken)) { sus(); buf = ""; araMetin = ""; clearTimeout(doneT); ipucu("🎤 Sustum, dinliyorum"); }
+          return;
+        }
       } else if (isEcho(heard)) return;
       // Uykudayken uyandırma sözü ikinci tahminde de aranır ("nova" bazen "nowa", "nuva" diye çözülür)
       if (!awake && fin && !UYANDIR.test(fin) && alt.some(a => UYANDIR.test(a))) fin = "nova " + fin;
@@ -507,42 +534,95 @@
     }
     ask(t);
   }
-  function micDegistir() { sesYok = 0; hizliBitis = 0; if (recOn) { stopRec(); noMic = true; H.ayar.yaz("mikrofon", false); ipucu("Mikrofon kapalı · yazarak konuşabilirsin"); } else { noMic = false; if (H.ayar.al("mikrofon") === false) H.ayar.yaz("mikrofon", true); wake(); startRec(); } }
+  function micDegistir() { sesYok = 0; hizliBitis = 0; mikSus = false; if (recOn) { stopRec(); noMic = true; H.ayar.yaz("mikrofon", false); ipucu("Mikrofon kapalı · yazarak konuşabilirsin"); } else { noMic = false; if (H.ayar.al("mikrofon") === false) H.ayar.yaz("mikrofon", true); wake(); startRec(); } }
   $("hMic").onclick = micDegistir;
   H.ayar.dinle("mikrofon", v => { if (v === false) stopRec(); else { noMic = false; startRec(); } });
   H.ayar.dinle("dil", () => { if (recOn) { stopRec(); startRec(); } });
 
   // ================= alkış / şıklatma =================
-  let clapStream = null, clapRaf = 0, clapBekle = false;
-  async function clapOn() {
-    if (clapStream) { clapOff(); return; }
-    if (clapBekle) return; clapBekle = true;   // izin sorulurken ikinci kez açılmasın
+  // Ses çözümlemesi AudioWorklet'te (ses iş parçacığında) yapılır: sekme arka plandayken de çalışır, tarayıcının
+  // zamanlayıcı kısıtlamasına takılmaz. Holo Mod kapalıyken de açık kalabilir: şaklatınca NOVA kendiliğinden açılır.
+  const ALKIS_ISLEMCI = `class NovaAlkis extends AudioWorkletProcessor{constructor(){super();this.b=new Float32Array(1024);this.n=0;this.floor=.01;this.prev=0;this.cand=null;this.last=-9}
+process(i){const c=i[0]&&i[0][0];if(!c)return true;for(let k=0;k<c.length;k++){this.b[this.n++]=c[k];if(this.n===1024){this.n=0;this.pencere()}}return true}
+pencere(){let pk=0,s=0,z=0;for(let k=0;k<1024;k++){const a=Math.abs(this.b[k]);if(a>pk)pk=a;s+=this.b[k]*this.b[k];if(k&&(this.b[k]>=0)!==(this.b[k-1]>=0))z++}const rms=Math.sqrt(s/1024),t=currentTime,zcr=z/1024;
+if(this.cand&&t-this.cand.t>.15){const kisa=this.cand.min<this.cand.rms*.3;this.cand=null;if(kisa){this.last=t;this.port.postMessage("alkis")}}
+if(this.cand)this.cand.min=Math.min(this.cand.min,rms);else if(pk>.1&&zcr>.12&&rms>this.floor*5&&rms>this.prev*2.5&&t-this.last>.6)this.cand={t,rms,min:rms};
+this.prev=rms;this.floor=this.floor*.97+Math.min(rms,.05)*.03}}registerProcessor("nova-alkis",NovaAlkis)`;
+  let clapStream = null, clapBekle = false, clapLast = 0, kapaliSon = 0;
+  const saklatAc = () => H.ayar.al("saklatAc") !== false;
+  async function clapBaslat() {
+    if (clapStream || clapBekle) return true; clapBekle = true;
     try {
+      // Konuşma tanımayla aynı ses işlemesi: aynı mikrofonu farklı ayarlarla iki kez açmak tanımayı bozabiliyor
       const aygit = H.ayar.al("mikrofonAygit");
-      // Konuşma tanımayla aynı ses işlemesi (yankı engelleme/kazanç açık): aynı mikrofonu farklı ayarlarla ikinci kez açmak
-      // bazı bilgisayarlarda tanıyıcıya giden sesi bozuyor, NOVA'nın seni duymasını zorlaştırıyordu.
-      clapStream = await navigator.mediaDevices.getUserMedia({ audio: aygit ? { deviceId: { exact: aygit } } : true }).catch(() => navigator.mediaDevices.getUserMedia({ audio: true }));
-      const ac = new AudioContext(); try { await ac.resume(); } catch { } const an = ac.createAnalyser(); an.fftSize = 1024; ac.createMediaStreamSource(clapStream).connect(an);
-      const b = new Float32Array(an.fftSize); let floor = .01, prev = 0, last = 0, cand = null;
-      const loop = () => {
-        clapRaf = requestAnimationFrame(loop); an.getFloatTimeDomainData(b);
-        let pk = 0, sum = 0; for (const v of b) { const a = Math.abs(v); if (a > pk) pk = a; sum += v * v; } const rms = Math.sqrt(sum / b.length);
-        const now = performance.now(); if (ac.state === "suspended") ac.resume().catch(() => { });
-        // alkış/şıklatma = çok kısa ses patlaması: 150 ms içinde sönmeli (konuşma uzun sürer, sayılmaz)
-        if (cand && now - cand.t > 150) { const short = cand.min < cand.rms * .3; cand = null;
-          if (short && now - lastHeard > 700) { last = now;
-            if (!awake) wake();
-            else if (now - wokeAt > 2500) { if (now - lastSnap > 200 && now - lastSnap < 900) { lastSnap = 0; guvenli(() => H.ortak.medya && H.ortak.medya.durdur()); H.soyle("Görüşürüz."); setTimeout(sleep, 700); } else lastSnap = now; } } }
-        if (cand) cand.min = Math.min(cand.min, rms);
-        else if (pk > .12 && rms > floor * 5 && rms > prev * 2.5 && now - last > 600 && !(window.speechSynthesis && speechSynthesis.speaking)) cand = { t: now, rms, min: rms };
-        prev = rms; floor = floor * .97 + Math.min(rms, .05) * .03;
-      };
-      if (root.hidden) { clapStream.getTracks().forEach(t => t.stop()); ac.close(); clapStream = null; return; }   // izin beklerken Holo kapandıysa
-      loop(); clapStream._ac = ac; $("hClap").classList.add("on");
-    } catch { clapStream = null; ipucu("Mikrofon izni verilmedi — küreye dokunarak uyandırabilirsin."); } finally { clapBekle = false; }
+      const s = await navigator.mediaDevices.getUserMedia({ audio: aygit ? { deviceId: { exact: aygit } } : true }).catch(() => navigator.mediaDevices.getUserMedia({ audio: true }));
+      const ac = new AudioContext();
+      await ac.audioWorklet.addModule(URL.createObjectURL(new Blob([ALKIS_ISLEMCI], { type: "text/javascript" })));
+      const dugum = new AudioWorkletNode(ac, "nova-alkis"); ac.createMediaStreamSource(s).connect(dugum);
+      const sessiz = ac.createGain(); sessiz.gain.value = 0; dugum.connect(sessiz).connect(ac.destination);   // işlemci çalışsın diye (ses çıkmaz)
+      dugum.port.onmessage = () => alkisDuyuldu();
+      if (ac.state === "suspended") { ac.resume().catch(() => { }); const coz = () => { ac.resume().catch(() => { }); }; addEventListener("pointerdown", coz, { once: true }); addEventListener("keydown", coz, { once: true }); }
+      s._ac = ac; clapStream = s; H.depo.yaz("saklatIzin", true);
+      $("hClap").classList.add("on"); saklatRozet(); return true;
+    } catch { clapStream = null; if (!root.hidden) ipucu("Mikrofon izni verilmedi — küreye dokunarak uyandırabilirsin."); return false; }
+    finally { clapBekle = false; }
   }
-  function clapOff() { cancelAnimationFrame(clapRaf); if (clapStream) { clapStream.getTracks().forEach(t => t.stop()); try { clapStream._ac.close(); } catch { } } clapStream = null; $("hClap").classList.remove("on"); }
+  function clapOff() { if (clapStream) { clapStream.getTracks().forEach(t => t.stop()); try { clapStream._ac.close(); } catch { } } clapStream = null; $("hClap").classList.remove("on"); saklatRozet(); }
+  const clapOn = () => clapStream ? clapOff() : clapBaslat();   // 👏 düğmesi: aç/kapat
+  function alkisDuyuldu() {
+    const now = performance.now();
+    if (now - clapLast < 150) return; clapLast = now;
+    if (window.speechSynthesis && speechSynthesis.speaking) return;   // NOVA'nın kendi sesi
+    // Holo kapalıyken: şaklatınca NOVA açılır (ekran açılış efektiyle)
+    if (root.hidden) {
+      if (!saklatAc()) return;
+      if (H.ayar.al("saklatSayi") === 2) { if (now - kapaliSon > 200 && now - kapaliSon < 1300) { kapaliSon = 0; acilisla(); } else kapaliSon = now; return; }
+      acilisla(); return;
+    }
+    if (now - lastHeard < 700) return;   // konuşma sırasında çıkan sesler sayılmaz
+    if (!awake) { wake(); return; }
+    if (now - wokeAt > 2500) { if (now - lastSnap > 200 && now - lastSnap < 900) { lastSnap = 0; guvenli(() => H.ortak.medya && H.ortak.medya.durdur()); H.soyle("Görüşürüz."); setTimeout(sleep, 700); } else lastSnap = now; }
+  }
   $("hClap").onclick = clapOn;
+
+  // ---------- ana sayfadaki küçük rozet: "şaklat, NOVA açılsın" ----------
+  H.css(`#hSaklat{position:fixed;right:14px;bottom:14px;z-index:8000;display:flex;align-items:center;gap:8px;background:#0a1830e6;border:1px solid #2a5d93;color:#cfe9f7;border-radius:999px;padding:6px 8px 6px 12px;font:600 12.5px Manrope,system-ui,sans-serif;box-shadow:0 0 16px #43d9ff33}
+#hSaklat[hidden]{display:none}#hSaklat i{width:8px;height:8px;border-radius:50%;background:#43d9ff;box-shadow:0 0 8px #43d9ff;animation:hSakNab 1.6s ease-in-out infinite}
+#hSaklat button{border:1px solid #2a5d93;background:#06101f;color:#cfe9f7;border-radius:999px;padding:3px 9px;cursor:pointer;font:inherit}
+@keyframes hSakNab{50%{opacity:.35}}@media(max-width:760px){#hSaklat{bottom:92px;right:10px}}`);
+  const rozet = document.createElement("div"); rozet.id = "hSaklat"; rozet.hidden = true;
+  rozet.innerHTML = `<i></i><span>👏 Şaklat, NOVA açılsın</span><button type="button" title="Dinlemeyi kapat">Kapat</button>`;
+  document.body.appendChild(rozet);
+  rozet.querySelector("button").onclick = () => { clapOff(); H.ayar.yaz("saklatAc", false); };
+  function saklatRozet() { rozet.hidden = !(clapStream && root.hidden && saklatAc()); }
+  H.ayar.tanim({ sekme: "GENEL", k: "saklatAc", tur: "anahtar", etiket: "ŞAKLATINCA AÇ", aciklama: "Holo Mod kapalıyken de mikrofon yalnızca parmak şıklatma/alkış sesini dinler: şaklatınca NOVA açılır. Konuşmaların yazıya çevrilmez, hiçbir yere gönderilmez. NOVA sekmesi açık olmalı (arka planda olabilir); tarayıcı kapalıyken çalışamaz.", varsayilan: true });
+  H.ayar.tanim({ sekme: "GENEL", k: "saklatSayi", tur: "secim", etiket: "KAÇ KEZ ŞAKLATINCA", aciklama: "NOVA yanlışlıkla açılıyorsa (kapı, klavye, eşya düşmesi) İKİ KEZ'i seç: art arda iki şaklatmada açılır.", varsayilan: 1, secenekler: [{ d: 1, e: "BİR KEZ" }, { d: 2, e: "İKİ KEZ" }] });
+  H.ayar.dinle("saklatAc", v => { if (v === false) { if (root.hidden) clapOff(); } else if (root.hidden && H.depo.al("saklatIzin", false)) clapBaslat(); saklatRozet(); });
+  // Daha önce izin verdiysen sayfa açılınca şaklatma dinlemesi kendiliğinden başlar
+  if (saklatAc() && H.depo.al("saklatIzin", false) && !/#telefon=/.test(location.hash)) setTimeout(() => { if (!clapStream) clapBaslat(); }, 1500);
+
+  // ---------- açılış / kapanış efekti (eski televizyon gibi) ----------
+  H.css(`#holoMode.hKapaniyor{animation:hKapan .7s cubic-bezier(.6,0,.9,.4) forwards;pointer-events:none}
+#holoMode.hAciliyor{animation:hAcil .65s cubic-bezier(.2,.7,.3,1) both}
+@keyframes hKapan{0%{transform:scale(1,1);filter:brightness(1)}55%{transform:scale(1,.006);filter:brightness(2.6)}80%{transform:scale(.22,.006);filter:brightness(4)}100%{transform:scale(0,0);filter:brightness(6);opacity:0}}
+@keyframes hAcil{0%{transform:scale(0,.006);filter:brightness(6);opacity:.2}35%{transform:scale(1,.006);filter:brightness(4);opacity:1}100%{transform:scale(1,1);filter:brightness(1)}}
+@media (prefers-reduced-motion:reduce){#holoMode.hKapaniyor,#holoMode.hAciliyor{animation-duration:.01s}}`);
+  function kapanisla() {
+    if (root.hidden || root.classList.contains("hKapaniyor")) return;
+    root.classList.add("hKapaniyor");
+    setTimeout(() => { root.classList.remove("hKapaniyor"); close(); }, 720);
+  }
+  function acilisla() {
+    if (!root.hidden) return;
+    open(); root.classList.remove("hAciliyor"); void root.offsetWidth; root.classList.add("hAciliyor");
+    setTimeout(() => root.classList.remove("hAciliyor"), 700);
+    H.soyle(kisi().selam || "Efendim?", { zorla: true });
+    // Sekme arka plandaysa tarayıcı pencereyi öne getirmeye izin vermez: bildirimle haber ver
+    if (document.hidden) {
+      try { if ("Notification" in window && Notification.permission === "granted") { const n = new Notification("NOVA uyandı 👋", { body: "Konuşmak için dokun.", tag: "nova-uyan" }); n.onclick = () => { try { window.focus(); } catch { } n.close(); }; } } catch { }
+      const eski = document.title; let k = 0; const t = setInterval(() => { document.title = k++ % 2 ? eski : "👋 NOVA uyandı"; if (!document.hidden || k > 20) { clearInterval(t); document.title = eski; } }, 800);
+    }
+  }
 
   // ================= küre =================
   const cv = $("hCv"), cx = cv.getContext("2d"); let W = 0, H2 = 0, talk = 0, raf = 0, t0 = performance.now(), sphereZ = 1;
@@ -687,7 +767,7 @@
   addEventListener("keydown", e => {
     if (root.hidden) return;
     const yaziyor = /^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || "");
-    if (e.key === "Escape") { e.preventDefault(); if (katmanlar.length) katmanlar[katmanlar.length - 1].kapat(); else close(); return; }
+    if (e.key === "Escape") { e.preventDefault(); if (katmanlar.length) katmanlar[katmanlar.length - 1].kapat(); else kapanisla(); return; }
     if (e.key === "F4") { e.preventDefault(); micDegistir(); return; }
     if (e.key === "F6") { e.preventDefault(); if (H.ortak.kamera) guvenli(() => H.ortak.kamera.acikMi() ? H.ortak.kamera.kapat() : H.ortak.kamera.ac()); else camStart(); return; }
     if (e.key === "F11") { e.preventDefault(); tamEkran(); return; }
@@ -706,17 +786,21 @@
     // Holo Mod'u sen açtın: uykuda başlamaz, hemen dinler (uyku: "uyu" de, çift şıklat ya da 5 dk sessiz kal)
     awake = true; wokeAt = performance.now(); durumYaz("bekliyor"); H.olay.emit("uyan"); ipucu(SR ? "🎤 Mikrofon açılıyor…" : "");
     guvenli(H.ses, "ac"); H.olay.emit("ac");
-    if (!clapStream && !headset && !mobil && !alkisMikKapali) clapOn();
+    // Telefonda mikrofon aynı anda hem şaklatmayı hem konuşmayı dinleyemez: Holo açıkken konuşmaya ayrılır
+    mikSus = false; if (mobil || headset || alkisMikKapali) clapOff(); else clapBaslat(); saklatRozet();
     noMic = false; startRec();
   }
   function close() {
     root.hidden = true; cancelAnimationFrame(raf); raf = 0; clearInterval(clockT); paneller.forEach(p => { clearInterval(p.t); p.t = 0; });
-    camStop(); clapOff(); stopRec(); sleep(); [...katmanlar].forEach(k => k.kapat()); guvenli(H.ses, "kapat"); H.olay.emit("kapat");
+    // Kapanınca konuşma tanıma durur; "şaklatınca aç" açıksa mikrofon yalnızca şaklatma sesini dinlemeye devam eder
+    camStop(); stopRec(); clearTimeout(bekciT); sleep();
+    if (saklatAc() && !mikSus) clapBaslat(); else clapOff();
+    saklatRozet(); [...katmanlar].forEach(k => k.kapat()); guvenli(H.ses, "kapat"); H.olay.emit("kapat");
     try { if (document.fullscreenElement) document.exitFullscreen(); } catch { }
     if (location.hash === "#holo") history.replaceState(null, "", location.pathname);
   }
-  H.ac = open; H.kapat = close;
+  H.ac = open; H.kapat = close; H.kapanisla = () => kapanisla(); H.acilisla = () => acilisla();
   addEventListener("resize", () => { if (!root.hidden) size(); });
-  btn.onclick = open; $("hX").onclick = close;
+  btn.onclick = open; $("hX").onclick = kapanisla;
   if (location.hash === "#holo") setTimeout(open, 0);   // modüller yüklensin diye bir tur sonra
 })();
