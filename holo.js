@@ -365,8 +365,7 @@
     // Anında yapılan kısa komutlar (yapay zekâya gitmeden, gecikmesiz)
     if (/^(uyu|uyku moduna geç|iyi geceler)\b/.test(low)) { kisa("İyi geceler."); setTimeout(sleep, 900); return "İyi geceler."; }
     // "Kapat", "NOVA'yı kapat", "görüşürüz": Holo Mod tamamen kapanır, mikrofon da bırakılır
-    const kapatSoz = /^((tamam|peki|teşekkürler|sağ ol|eyvallah)[\s,]+)?(nova[\s,]+)?(nova'?(yı|yi)?\s+|holo ?mod('?u)?\s+|kendini\s+|sistemi\s+|artık\s+|şimdi\s+)?(kapat|kapan|kapatabilirsin|çık|çıkış yap)( lütfen)?[.!]?$|^(holo ?moddan çık|görüşürüz|hoşça kal|güle güle|bay bay)[.!]?$/;
-    if (kapatSoz.test(low)) { kisa(saklatAc() ? "Kapatıyorum. Beni yeniden çağırmak için parmağını şaklat." : "Kapatıyorum."); kapatSonra("kapat"); return ""; }
+    if (kapatmaIstegi(low)) { kisa(saklatAc() ? "Kapatıyorum. Beni yeniden çağırmak için parmağını şaklat." : "Kapatıyorum."); kapatSonra("kapat"); return ""; }
     // "Mikrofonu kapat", "beni dinleme": Holo açık kalır ama hiç dinlemez (🎤'ye basınca yeniden dinler)
     if (/^(mikrofonu|dinlemeyi|sesi dinlemeyi) (kapat|kapa|durdur)|^beni dinleme|^dinlemeyi bırak/.test(low)) { kisa("Tamam, artık dinlemiyorum. Yeniden konuşmak için 🎤'ye bas."); kapatSonra("mikrofon"); return ""; }
     if (/^(sus|dur|yeter|tamam sus)$/.test(low)) { sus(); return ""; }
@@ -401,6 +400,20 @@
     if (text) { H.yaz("sen", text); H.olay.emit("kullanici-soz", text); }
     return yapayZeka(text || "Eklediğim dosyalara bak.");
   }
+  // KAPATMA İSTEĞİ: "kendini kapatabilirsin", "tamam NOVA işimiz bitti gidebilirsin", "şimdilik bu kadar",
+  // "görüşürüz", "dinlenebilirsin"… gibi her türlü veda. "Müziği/kamerayı/paneli kapat" gibi başka bir şeyi
+  // kapatma istekleri bu sayılmaz (onlar ilgili işi yapar).
+  const VEDA = /(işimiz bitti|iş bitti|bu kadar(dı)?$|(şimdilik|bugünlük) bu kadar|bu kadar yeter|görüşürüz|görüşmek üzere|hoşça ?kal|bay ?bay|güle güle|kendine iyi bak|gidebilirsin|git artık|çıkabilirsin|ayrılabilirsin|dinlenebilirsin|uyuyabilirsin artık|istirahat et|sen git|kapanabilirsin|kapan\b|kapansana|kendini kapat|seni kapat|kapat kendini|holo ?mod(u|'u|dan)? (kapat|çık)|nova'?(yı|yi)? kapat)/;
+  const KAPAT_FIIL = /\b(kapat|kapatabilirsin|kapatır mısın|kapatabilir misin|kapatsana|kapatıver|çık|çıkış yap|kapatalım)\b/;
+  const BASKA_SEY = /(müzi|şarkı|video|film|dizi|kamera|panel|harita|medya|spotify|youtube|netflix|zamanlayıc|alarm|anımsat|hatırlat|kronometre|sekme|pencere|mikrofon|ses(i|ini)\b|ışı|lamba|bilgisayar|telefon|uygulamay(?!ı kapat$)|not|takvim|ekran(ı|ı paylaş)|bağlantı|internet|wifi)/;
+  function kapatmaIstegi(low) {
+    const t = low.replace(/[.,!?…]+/g, " ").replace(/\s+/g, " ").trim();
+    const kelime = t.split(" ").length;
+    if (kelime > 10) return false;   // uzun cümle bir istek anlatıyordur; yapay zekâ karar versin (close_assistant aracı)
+    if (BASKA_SEY.test(t)) return false;
+    if (VEDA.test(t)) return true;
+    return KAPAT_FIIL.test(t);   // "kapat", "kapatabilirsin", "tamam NOVA kapatabilirsin" (nesnesiz kapat = NOVA'nın kendisi)
+  }
   // Söylenen veda cümlesi bitince kapat (cümleyi yarıda kesmemek için en fazla 3 sn bekler)
   let mikSus = false;   // "mikrofonu kapat" dendi: şaklatma dinlemesi de kapalı kalır
   function kapatSonra(tur) {
@@ -411,7 +424,7 @@
     setTimeout(bak, 300);
   }
   // Yapay zekâ, kullanıcı başka sözlerle kapatmak/susturmak isterse bunu çağırabilir
-  H.arac({ name: "close_assistant", description: "Kullanıcı NOVA'yı / Holo Mod'u kapatmak, dinlemeyi bırakmasını ya da uyumasını isterse çağır. mode: 'kapat' = Holo Mod tamamen kapanır (mikrofon dahil), 'mikrofon' = açık kalır ama dinlemez, 'uyu' = uyku (yalnızca 'NOVA' sözünü bekler). Önce kısa bir veda cümlesi söyle.", parameters: { type: "object", properties: { mode: { type: "string", enum: ["kapat", "mikrofon", "uyu"] } }, required: ["mode"] } },
+  H.arac({ name: "close_assistant", description: "Kullanıcı NOVA'yı / Holo Mod'u kapatmak, vedalaşmak (\"işimiz bitti\", \"gidebilirsin\", \"görüşürüz\", \"kendini kapat\"), dinlemeyi bırakmasını ya da uyumasını isterse MUTLAKA çağır; kullanıcıya asla sekmeyi/pencereyi/uygulamayı kendisinin kapatmasını söyleme. mode: 'kapat' = Holo Mod tamamen kapanır (mikrofon dahil), 'mikrofon' = açık kalır ama dinlemez, 'uyu' = uyku (yalnızca 'NOVA' sözünü bekler). Önce kısa bir veda cümlesi söyle.", parameters: { type: "object", properties: { mode: { type: "string", enum: ["kapat", "mikrofon", "uyu"] } }, required: ["mode"] } },
     async ({ mode }) => { const m = ["kapat", "mikrofon", "uyu"].includes(mode) ? mode : "kapat"; kapatSonra(m); return m === "kapat" ? "Holo Mod birazdan kapanacak; mikrofon da kapanacak." : m === "mikrofon" ? "Mikrofon kapatıldı; kullanıcı 🎤'ye basınca yeniden dinler." : "Uyku moduna geçiliyor."; });
   $("hF").addEventListener("submit", e => { e.preventDefault(); const v = $("hIn").value; $("hIn").value = ""; ask(v); });
   $("hAt").onclick = () => H.olay.emit("ek-sec");
