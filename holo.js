@@ -318,7 +318,7 @@
         catch { d = { error: navigator.onLine ? "ag" : "internet" }; }
         if (no !== isNo) return "";   // bu arada yeni bir söz geldi
         if (!d || d.error || !d.mesaj) {
-          const msj = d && d.error === "limit" ? "Bugünkü mesaj sınırına ulaştın. Hesap açarsan sınır artar; yarın yine konuşabiliriz." : d && d.error === "internet" ? "İnternet bağlantısı yok gibi görünüyor." : "Şu an sunucu yoğun, birazdan tekrar dener misin?";
+          const msj = d && d.error === "limit" ? "Bugünkü mesaj sınırına ulaştın. Hesap açarsan sınır artar; yarın yine konuşabiliriz." : d && d.error === "internet" ? "İnternet bağlantısı yok gibi görünüyor." : d && d.error === "anahtar_yok" ? "Bu sunucuda yapay zekâ anahtarı tanımlı değil (önizleme ortamında olabilir). Cloudflare ayarlarında GROQ_API_KEY eklenince cevap verebilirim." : "Şu an sunucu yoğun, birazdan tekrar dener misin?";
           hataGoster(d && d.error === "limit" ? "GÜNLÜK SINIR" : d && d.error === "internet" ? "İNTERNET YOK" : "SUNUCU YOĞUN");
           // yarım kalan kullanıcı sözü geçmişte kalmasın (sonraki istek bozulmasın)
           if (gecmis.length && gecmis[gecmis.length - 1].role === "user") gecmis.pop();
@@ -441,7 +441,7 @@
     if (!SR) { tanimaYok("Bu tarayıcı sesli konuşmayı desteklemiyor (Firefox gibi). Chrome ya da Edge'de aç ya da aşağıya yazarak konuş."); return; }
     recOn = true;   // aynı anda iki tanıyıcı açılmasın
     const r = rec = new SR(); r.lang = H.ayar.al("dil") === "en" ? "en-US" : "tr-TR"; r.continuous = true; r.interimResults = true; r.maxAlternatives = 3;
-    let sesGeldi = false; basladiAt = performance.now();
+    let sesGeldi = false, sonHata = ""; basladiAt = performance.now();
     r.onstart = () => { $("hMic").classList.add("on"); if (awake && !mesgul && durum !== "konusuyor") ipucu("🎤 Dinliyorum · konuşabilirsin"); };
     r.onaudiostart = () => { sesGeldi = true; sesYok = 0; };
     r.onsoundstart = () => { sesGeldi = true; sesYok = 0; };
@@ -477,6 +477,7 @@
       clearTimeout(doneT); doneT = setTimeout(cumleBitir, SON_SESSIZLIK);
     };
     r.onerror = ev => {
+      sonHata = ev.error || "";
       if (ev.error === "not-allowed" || ev.error === "service-not-allowed") { noMic = true; ipucu("Mikrofon izni yok — adres çubuğundaki 🔒 simgesinden mikrofona izin ver, sonra 🎤 düğmesine bas. Yazarak da konuşabilirsin."); }
       else if (ev.error === "audio-capture") ipucu("Mikrofon bulunamadı ya da başka bir uygulama kullanıyor. Ayarlar › SES'ten mikrofonu kontrol et.");
       else if (ev.error === "network") ipucu("Konuşma tanıma için internet gerekiyor; bağlantı gelince yeniden dinlerim.");
@@ -485,8 +486,10 @@
       if (rec !== r) return;
       recOn = false; $("hMic").classList.remove("on");
       if (buf.trim() || araMetin.trim()) cumleBitir();   // tanıyıcı kapanırken yarım kalan sözü at(ma): gönder
-      if (performance.now() - basladiAt < 1000) hizliBitis++; else hizliBitis = 0;
-      if (hizliBitis >= 6) { tanimaYok("Konuşma tanıma bu tarayıcıda çalışmıyor (Brave gibi bazı tarayıcılar engelliyor). Chrome ya da Edge'de aç ya da yazarak konuş."); return; }
+      // Yalnızca ağ hatasıyla hemen kapanıp duruyorsa (Brave gibi tanımayı engelleyen tarayıcılar) vazgeç; hatasız
+      // kısa kapanmalar Chrome'da olağandır, sayılmaz.
+      if (performance.now() - basladiAt < 1500 && sonHata === "network" && !sesGeldi) hizliBitis++; else if (sesGeldi) hizliBitis = 0;
+      if (hizliBitis >= 8) { tanimaYok("Konuşma tanıma bu tarayıcıda çalışmıyor (Brave gibi bazı tarayıcılar engelliyor). Chrome ya da Edge'de aç ya da yazarak konuş."); return; }
       if (!root.hidden && !noMic && micIzinli()) setTimeout(startRec, hizliBitis ? 600 : 150);
     };
     try { r.start(); } catch { recOn = false; }
