@@ -424,8 +424,8 @@
   }
   const micIzinli = () => H.ayar.al("mikrofon") !== false;
   // KONUŞMA TANIMA: cümle, sen 1,3 sn susunca biter (ara sonuçlar da sayılır; tanıyıcı yeniden başlarken
-  // yarım kalan söz kaybolmaz). Seçili mikrofon destekleniyorsa tanıyıcıya da verilir.
-  let araMetin = "", micIz = null;
+  // yarım kalan söz kaybolmaz).
+  let araMetin = "", alkisMikKapali = false;
   const SON_SESSIZLIK = 1300;
   function cumleBitir() {
     clearTimeout(doneT);
@@ -433,16 +433,31 @@
     if (durum === "dinliyor") durumYaz(awake ? "bekliyor" : "uyku"); ipucu("");
     if (t && !isEcho(t)) handle(t);
   }
-  async function tanimaIzi() {   // ayarlardaki mikrofon (Chrome'un yeni sürümleri tanıyıcıya ses izi verilmesini destekler)
-    const aygit = H.ayar.al("mikrofonAygit"); if (!aygit) return null;
-    try { if (micIz && micIz.readyState === "live" && micIz._aygit === aygit) return micIz; const s = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: { exact: aygit } } }); micIz = s.getAudioTracks()[0]; micIz._aygit = aygit; return micIz; } catch { return null; }
-  }
+  const mobil = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent));
+  let sesYok = 0, hizliBitis = 0, basladiAt = 0, bekciT = 0;
+  function tanimaYok(neden) { noMic = true; durumYaz("hata"); ipucu(neden); H.yaz("sistem", "🎤 " + neden); }
   async function startRec() {
-    if (!SR || recOn || noMic || root.hidden || !micIzinli()) return;
+    if (root.hidden || !micIzinli() || noMic || recOn) return;
+    if (!SR) { tanimaYok("Bu tarayıcı sesli konuşmayı desteklemiyor (Firefox gibi). Chrome ya da Edge'de aç ya da aşağıya yazarak konuş."); return; }
     recOn = true;   // aynı anda iki tanıyıcı açılmasın
     const r = rec = new SR(); r.lang = H.ayar.al("dil") === "en" ? "en-US" : "tr-TR"; r.continuous = true; r.interimResults = true; r.maxAlternatives = 3;
-    r.onstart = () => { $("hMic").classList.add("on"); };
+    let sesGeldi = false; basladiAt = performance.now();
+    r.onstart = () => { $("hMic").classList.add("on"); if (awake && !mesgul && durum !== "konusuyor") ipucu("🎤 Dinliyorum · konuşabilirsin"); };
+    r.onaudiostart = () => { sesGeldi = true; sesYok = 0; };
+    r.onsoundstart = () => { sesGeldi = true; sesYok = 0; };
+    r.onspeechstart = () => { sesGeldi = true; if (awake && durum !== "konusuyor") { durumYaz("dinliyor"); ipucu("🎤 Duyuyorum…"); } };
+    // Telefonlarda (ve bazı bilgisayarlarda) mikrofonu aynı anda iki şey kullanamaz: alkış dinleyicisi mikrofonu
+    // tutuyorsa konuşma tanımaya hiç ses gitmez. 3 sn içinde ses gelmezse alkış dinlemeyi kapatıp yeniden dene.
+    clearTimeout(bekciT);
+    bekciT = setTimeout(() => {
+      if (rec !== r || sesGeldi) return;
+      sesYok++;
+      if (clapStream) { clapOff(); alkisMikKapali = true; H.yaz("sistem", "👏 Alkış dinleme kapatıldı: mikrofon konuşmaya ayrıldı. (Bu cihazda ikisi aynı anda çalışamıyor.)"); }
+      if (sesYok >= 3) { try { r.abort(); } catch { } tanimaYok("Mikrofondan ses gelmiyor. Adres çubuğundaki 🔒 simgesinden mikrofon iznini ve doğru mikrofonun seçili olduğunu kontrol et, sonra 🎤'ye bas. Bu arada yazarak konuşabilirsin."); return; }
+      try { r.abort(); } catch { }   // onend yeniden başlatır
+    }, 3000);
     r.onresult = ev => {
+      sesGeldi = true; sesYok = 0;
       let fin = "", it = "", alt = [];
       for (let i = ev.resultIndex; i < ev.results.length; i++) { const x = ev.results[i]; if (x.isFinal) { fin += x[0].transcript; for (let j = 1; j < x.length; j++) alt.push(x[j].transcript); } else it += x[0].transcript; }
       const heard = (fin + " " + it).trim(); if (!heard) return; lastHeard = performance.now();
@@ -470,10 +485,11 @@
       if (rec !== r) return;
       recOn = false; $("hMic").classList.remove("on");
       if (buf.trim() || araMetin.trim()) cumleBitir();   // tanıyıcı kapanırken yarım kalan sözü at(ma): gönder
-      if (!root.hidden && !noMic && micIzinli()) setTimeout(startRec, 150);
+      if (performance.now() - basladiAt < 1000) hizliBitis++; else hizliBitis = 0;
+      if (hizliBitis >= 6) { tanimaYok("Konuşma tanıma bu tarayıcıda çalışmıyor (Brave gibi bazı tarayıcılar engelliyor). Chrome ya da Edge'de aç ya da yazarak konuş."); return; }
+      if (!root.hidden && !noMic && micIzinli()) setTimeout(startRec, hizliBitis ? 600 : 150);
     };
-    const iz = await tanimaIzi();
-    try { if (iz) r.start(iz); else r.start(); } catch { try { r.start(); } catch { recOn = false; } }
+    try { r.start(); } catch { recOn = false; }
   }
   function stopRec() { const r = rec; rec = null; try { r && r.abort(); } catch { } recOn = false; clearTimeout(doneT); buf = ""; araMetin = ""; $("hMic").classList.remove("on"); }
   const UYANDIR = /^\s*(hey\s+|merhaba\s+|selam\s+)?(nova|nowa|noova|nuva|nva|neva|nova'?y[ıa]|uyan)\b/i;
@@ -488,7 +504,7 @@
     }
     ask(t);
   }
-  function micDegistir() { if (recOn) { stopRec(); noMic = true; H.ayar.yaz("mikrofon", false); ipucu("Mikrofon kapalı · yazarak konuşabilirsin"); } else { noMic = false; if (H.ayar.al("mikrofon") === false) H.ayar.yaz("mikrofon", true); wake(); startRec(); } }
+  function micDegistir() { sesYok = 0; hizliBitis = 0; if (recOn) { stopRec(); noMic = true; H.ayar.yaz("mikrofon", false); ipucu("Mikrofon kapalı · yazarak konuşabilirsin"); } else { noMic = false; if (H.ayar.al("mikrofon") === false) H.ayar.yaz("mikrofon", true); wake(); startRec(); } }
   $("hMic").onclick = micDegistir;
   H.ayar.dinle("mikrofon", v => { if (v === false) stopRec(); else { noMic = false; startRec(); } });
   H.ayar.dinle("dil", () => { if (recOn) { stopRec(); startRec(); } });
@@ -685,9 +701,9 @@
     if (!navigator.onLine) hataGoster("İNTERNET YOK");
     if (!log.children.length) { const son = gecmis.filter(m => (m.role === "user" && !/^\(Sistem notu/.test(m.content)) || (m.role === "assistant" && m.content)).slice(-6); for (const m of son) H.yaz(m.role === "user" ? "sen" : "asistan", String(m.content).split("\n\n[Ek ")[0]); }
     // Holo Mod'u sen açtın: uykuda başlamaz, hemen dinler (uyku: "uyu" de, çift şıklat ya da 5 dk sessiz kal)
-    awake = true; wokeAt = performance.now(); durumYaz("bekliyor"); H.olay.emit("uyan"); ipucu("🎤 Dinliyorum · konuşabilirsin");
+    awake = true; wokeAt = performance.now(); durumYaz("bekliyor"); H.olay.emit("uyan"); ipucu(SR ? "🎤 Mikrofon açılıyor…" : "");
     guvenli(H.ses, "ac"); H.olay.emit("ac");
-    if (!clapStream && !headset) clapOn();
+    if (!clapStream && !headset && !mobil && !alkisMikKapali) clapOn();
     noMic = false; startRec();
   }
   function close() {
