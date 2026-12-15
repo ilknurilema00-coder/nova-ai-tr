@@ -112,6 +112,9 @@ export default {
     if (url.pathname.startsWith("/api/gelisim/")) {
       try { return await growthRoutes(request, env, url); } catch (err) { await logError(env, "gelisim", err); return json({ error: "sunucu" }, 500); }
     }
+    if (url.pathname.startsWith("/api/pro/")) {   // NOVA Pro bekleme listesi: özellik oyları, fiyat fikri, yorumlar
+      try { return await proRoutes(request, env, url); } catch (err) { await logError(env, "pro", err); return json({ error: "sunucu" }, 500); }
+    }
     if (url.pathname === "/api/yonetim") {
       try { return await adminStats(request, env); } catch (err) { return json({ error: "sunucu", detay: String(err && err.message || err).slice(0, 200) }, 500); }
     }
@@ -2140,6 +2143,80 @@ async function growthRoutes(request, env, url) {
     else { const m = clean(b.metin, 200).trim(); if (m.length < 5) return json({ error: "bos" }, 400); await db.prepare("INSERT INTO dersler (created, metin, kaynak, aktif) VALUES (?, ?, 'yonetici', 1)").bind(now, m).run(); }
     lessonCache.at = 0;
     return json({ ok: true });
+  }
+  return json({ error: "bulunamadi" }, 404);
+}
+
+// ---------------------------------------------------------------------------
+// NOVA PRO BEKLEME LİSTESİ: Pro henüz yok; kullanıcılar hangi Pro özelliklerini istediklerini,
+// ayda ne kadar ödeyebileceklerini ve fikirlerini bırakır. Fiyat ve özellik kararı bu verilerle verilir.
+// Kimlik saklanmaz; yalnızca giriş yapmış ve "Pro çıkınca haber ver" diyen kullanıcının giriş adı tutulur.
+// ---------------------------------------------------------------------------
+const PRO_OZELLIKLER = ["mesaj", "soru_foto", "pdf_test", "deneme", "koc", "holo", "hiz", "hafiza"];
+const PRO_FIYATLAR = ["0", "49", "79", "99", "149"];
+const PRO_SINAVLAR = ["kpss", "yks", "dgs", "ales", "lgs", "diger", "yok"];
+let proReady = false, proOzetCache = { at: 0, data: null };
+async function proTable(db) {
+  if (proReady) return;
+  await db.batch([
+    db.prepare("CREATE TABLE IF NOT EXISTS pro_ilgi (id INTEGER PRIMARY KEY AUTOINCREMENT, created INTEGER, ozellikler TEXT, fiyat TEXT, sinav TEXT, yorum TEXT, haber INTEGER NOT NULL DEFAULT 0, user_login TEXT)"),
+    db.prepare("CREATE INDEX IF NOT EXISTS pro_ilgi_c ON pro_ilgi (created)"),
+  ]);
+  proReady = true;
+}
+
+async function proRoutes(request, env, url) {
+  if (!env.NOVA_DB) return json({ error: "db_yok" }, 503);
+  const db = env.NOVA_DB;
+  await proTable(db);
+  const action = url.pathname.slice("/api/pro/".length);
+
+  // ---- herkese açık: fikir gönder ----
+  if (action === "oy" && request.method === "POST") {
+    if (!sameOrigin(request, url)) return json({ error: "izin" }, 403);
+    let b = {}; try { b = await request.json(); } catch {}
+    const ozellikler = [...new Set((Array.isArray(b.ozellikler) ? b.ozellikler : []).map(String))].filter(x => PRO_OZELLIKLER.includes(x));
+    const fiyat = PRO_FIYATLAR.includes(String(b.fiyat)) ? String(b.fiyat) : null;
+    const sinav = PRO_SINAVLAR.includes(String(b.sinav)) ? String(b.sinav) : null;
+    const yorum = clean(b.yorum, 600).trim();
+    if (!ozellikler.length && !fiyat && !yorum) return json({ error: "bos" }, 400);
+    const user = await currentUser(request, env).catch(() => null);
+    if (user && adminLogins(env).includes(user.login)) return json({ ok: true }); // yöneticinin denemeleri sayılmasın
+    if (!(await growthRate(env, request, "pro", 3))) return json({ error: "limit" }, 429);
+    const haber = user && b.haber === true ? 1 : 0;
+    await db.prepare("INSERT INTO pro_ilgi (created, ozellikler, fiyat, sinav, yorum, haber, user_login) VALUES (?, ?, ?, ?, ?, ?, ?)")
+      .bind(Date.now(), ozellikler.join(","), fiyat, sinav, yorum, haber, haber ? user.login : null).run();
+    proOzetCache.at = 0;
+    return json({ ok: true });
+  }
+
+  // ---- herkese açık: kaç kişi hangi özelliği istedi (5 dk önbellek) ----
+  if (action === "ozet" && request.method === "GET") {
+    if (!proOzetCache.data || Date.now() - proOzetCache.at > 5 * 60e3) {
+      const rows = (await db.prepare("SELECT ozellikler FROM pro_ilgi").all()).results || [];
+      const say = Object.fromEntries(PRO_OZELLIKLER.map(k => [k, 0]));
+      for (const r of rows) for (const k of String(r.ozellikler || "").split(",")) if (k in say) say[k]++;
+      proOzetCache = { at: Date.now(), data: { toplam: rows.length, ozellik: say } };
+    }
+    return json(proOzetCache.data);
+  }
+
+  // ---- yönetici: fiyat analizi için tüm özet ----
+  const adm = await isAdmin(request, env);
+  if (!adm.user) return json({ error: adm.error }, adm.code);
+  if (action === "panel" && request.method === "GET") {
+    const q = sql => db.prepare(sql);
+    const r = await db.batch([
+      q("SELECT ozellikler FROM pro_ilgi"),
+      q("SELECT fiyat, COUNT(*) AS n FROM pro_ilgi WHERE fiyat IS NOT NULL GROUP BY fiyat"),
+      q("SELECT sinav, COUNT(*) AS n FROM pro_ilgi WHERE sinav IS NOT NULL GROUP BY sinav ORDER BY n DESC"),
+      q("SELECT COUNT(*) AS n FROM pro_ilgi WHERE haber = 1"),
+      q("SELECT created, ozellikler, fiyat, sinav, yorum FROM pro_ilgi WHERE yorum != '' ORDER BY created DESC LIMIT 80"),
+    ]);
+    const all = i => r[i].results || [];
+    const say = Object.fromEntries(PRO_OZELLIKLER.map(k => [k, 0]));
+    for (const x of all(0)) for (const k of String(x.ozellikler || "").split(",")) if (k in say) say[k]++;
+    return json({ toplam: all(0).length, ozellik: say, fiyat: Object.fromEntries(all(1).map(x => [x.fiyat, x.n])), sinav: all(2), haber: (all(3)[0] || {}).n || 0, yorumlar: all(4) });
   }
   return json({ error: "bulunamadi" }, 404);
 }
