@@ -167,7 +167,21 @@ dialog::backdrop{background:#000a}
 @media(prefers-reduced-motion:reduce){.stage{transition:none}.cursor::after{animation:none}}
 
 .quota{font-size:12.5px;color:var(--holo);padding:0 6px}
-.pro{border:1px dashed #2c4777;border-radius:12px;padding:10px 12px;font-size:13px;color:var(--mute)}
+.pro{border:1px dashed #2c4777;border-radius:12px;padding:10px 12px;font-size:13px;color:var(--mute);background:none;text-align:left;cursor:pointer;font-family:inherit;line-height:1.45}
+.pro:hover{border-color:var(--holo)}
+.pro u{color:var(--holo)}
+/* NOVA Pro fikir penceresi */
+.proList{display:flex;flex-direction:column;gap:6px}
+.proOpt{display:flex;flex-direction:row!important;align-items:flex-start;gap:10px;border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:#081226;cursor:pointer;font-weight:400!important;font-size:14px!important;color:var(--ink)!important}
+.proOpt input{width:18px;height:18px;margin-top:2px;accent-color:var(--holo);flex:none}
+.proOpt small{display:block;color:var(--mute);font-size:12.5px;margin-top:2px}
+.proOpt .say{margin-left:auto;color:var(--holo);font-size:12px;white-space:nowrap}
+.proOpt:has(input:checked){border-color:var(--holo);background:#0b1d38}
+.proFiyat{display:flex;flex-wrap:wrap;gap:6px}
+.proFiyat label{flex-direction:row!important;align-items:center;gap:6px!important;border:1px solid var(--line);border-radius:999px;padding:8px 12px;font-weight:400!important;cursor:pointer;background:#081226}
+.proFiyat label:has(input:checked){border-color:var(--holo);background:#0b1d38}
+.proFiyat input{accent-color:var(--holo)}
+.proLim{margin-top:8px}
 .pro b{color:var(--warm)}
 .trow{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:10px;border-bottom:1px solid var(--line);padding:4px 0;margin:0!important}
 .promo{max-width:760px;margin:10px auto 0;text-align:center}
@@ -463,7 +477,7 @@ dialog::backdrop{background:#000a}
       <button class="btn" id="installBtn" type="button">📲 Uygulamayı indir</button>
       <button class="btn" id="fbBtn" type="button">💬 Geri bildirim gönder</button>
       <div class="quota" id="quota"></div>
-      <div class="pro"><b>NOVA Pro</b> yakında: daha güçlü beyin, sınırsıza yakın mesaj, her cihazda kayıt.</div>
+      <button class="pro" id="proBtn" type="button"><b>✨ NOVA Pro</b> yakında: Pro'da neler olsun, ne kadar olsun? <u>Fikrini söyle</u></button>
       <div class="muted" id="storeNote" style="padding:0 6px;font-size:12.5px">Sohbetlerin sadece bu tarayıcıda tutulur.</div>
     </div>
   </aside>
@@ -687,6 +701,20 @@ dialog::backdrop{background:#000a}
     <label>Sana nasıl ulaşalım? <span class="muted" style="font-weight:400">(isteğe bağlı: e-posta ya da telefon)</span><input type="text" id="fbContact" maxlength="200"></label>
     <div class="err" id="fbErr" role="alert"></div>
     <div class="row" style="justify-content:flex-end"><button class="btn" type="button" id="fbCancel">Vazgeç</button><button class="btn primary" type="submit" id="fbSend">Gönder</button></div>
+  </form>
+</dialog>
+<dialog id="proDlg">
+  <form class="dlg af" id="proForm">
+    <h2>✨ NOVA Pro yakında</h2>
+    <p>NOVA ücretsiz kalmaya devam edecek. Pro'dan gelen destekle ücretsiz sürümü de daha hızlı ve kesintisiz yapmayı planlıyoruz. Sınava hazırlananlar için bir de Pro sürüm düşünüyoruz. Hangisini gerçekten kullanırdın? İşaretle, fikrini yaz. Pro'yu senin cevaplarına göre şekillendireceğiz.</p>
+    <div class="proList" id="proList"></div>
+    <label>Hangi sınava hazırlanıyorsun?<select id="proSinav"><option value="">Seç (isteğe bağlı)</option><option value="kpss">KPSS</option><option value="yks">YKS (TYT-AYT)</option><option value="dgs">DGS</option><option value="ales">ALES</option><option value="lgs">LGS</option><option value="diger">Başka bir sınav</option><option value="yok">Sınava hazırlanmıyorum</option></select></label>
+    <div style="display:flex;flex-direction:column;gap:6px;font-size:14px;font-weight:600;color:#c9d7ef">Bu özellikler için ayda ne kadar öderdin?<span class="proFiyat" id="proFiyat"></span></div>
+    <label>Başka ne olsun, ne olmasın? <span class="muted" style="font-weight:400">(isteğe bağlı)</span><textarea id="proYorum" maxlength="600" rows="3" placeholder="Örn: Deneme analizi şart, Holo Mod'a gerek yok, öğrenciye indirim olsun…"></textarea></label>
+    <label class="chk" id="proHaberRow"><input type="checkbox" id="proHaber"> <span>Pro çıkınca bana NOVA'da haber ver</span></label>
+    <div class="muted" id="proHaberNot" style="font-size:12.5px" hidden>Pro çıkınca haber almak istersen önce giriş yap. Fikrini girişsiz de gönderebilirsin.</div>
+    <div class="err" id="proErr" role="alert"></div>
+    <div class="row" style="justify-content:flex-end"><button class="btn" type="button" id="proCancel">Vazgeç</button><button class="btn primary" type="submit" id="proSend">Gönder</button></div>
   </form>
 </dialog>
 <dialog id="rulesDlg">
@@ -1074,6 +1102,8 @@ async function send(text){ lastUserText=String(text||"");
   // "site yap ve yayınla / link ver" dendiyse: NOVA siteyi kendisi yayınlar ve linki sohbete koyar
   if(!failed&&PUBLISH_RE.test(text)){ const blk=htmlBlock(answer); if(blk) autoPublish(blk, el); }
   setAi(el,answer,false); feedSpeech(me.raw||answer,true);
+  // Ücretsiz hak dolunca: Pro'da ne olsun diye fikir sor (bekleme listesi)
+  if(failed&&/mesaj hakkın doldu/.test(answer)){ const b=document.createElement("button"); b.type="button"; b.className="pro proLim"; b.innerHTML="<b>✨ NOVA Pro</b> yakında: daha fazla mesaj ve daha hızlı cevap. Pro'da neler olsun? <u>Fikrini söyle</u>"; b.onclick=openPro; el.appendChild(b); }
   me.chat.messages.push({role:"assistant", content:answer, notes:me.notes, sources:me.sources||[], ...(me.suggest?{suggest:me.suggest}:{})}); me.chat.updated=Date.now(); saveChats();
   active=null; busy=false; if(!speaking) mode="idle"; setStatus(speaking?"Konuşuyor…":idleText()); syncSend(); scrollDown();
 }
@@ -1690,6 +1720,50 @@ $("fbForm").onsubmit=async e=>{
     $("fbMsg").value=""; $("fbDlg").close(); toast("Teşekkürler! Mesajın ulaştı. 💙");
   }catch(_){ err.textContent="Bağlantıda bir sorun oldu."; }
   finally{ $("fbSend").disabled=false; }
+};
+/* ---------- NOVA Pro bekleme listesi: hangi özellikler, ne kadar, fikirler ---------- */
+const PRO_OZELLIK=[
+  ["mesaj","Çok daha fazla günlük mesaj","Ücretsiz hak bitince “yarın gel” yok, çalışmaya devam"],
+  ["hiz","Daha güçlü yapay zekâ, daha hızlı cevap","Yoğun saatlerde bile beklemeden cevap"],
+  ["soru_foto","Soru fotoğrafı çek, adım adım çözüm","Kitaptaki soruyu çek, NOVA anlatsın"],
+  ["pdf_test","Ders notunu yükle, özet ve test çıksın","PDF ya da notundan deneme soruları"],
+  ["deneme","Deneme analizi ve zayıf konu takibi","Netlerini gir, plan zayıf konulara göre güncellensin"],
+  ["koc","Kişisel çalışma koçu","Günlük hatırlatma ve haftalık ilerleme raporu"],
+  ["holo","Sınırsız Holo Mod","Sesli asistanla eller serbest çalış"],
+  ["hafiza","Daha fazla kalıcı hafıza","NOVA seni ve tercihlerini daha çok hatırlasın"]
+];
+const PRO_FIYAT=[["0","Ödemezdim"],["49","49 TL"],["79","79 TL"],["99","99 TL"],["149","149 TL ve üstü"]];
+let proSay=null;
+function proCiz(){
+  $("proList").innerHTML=PRO_OZELLIK.map(([k,t,a])=>`<label class="proOpt"><input type="checkbox" value="${k}"><span>${esc(t)}<small>${esc(a)}</small></span>${proSay&&proSay[k]?`<span class="say">${proSay[k]} kişi istedi</span>`:""}</label>`).join("");
+  $("proFiyat").innerHTML=PRO_FIYAT.map(([v,t])=>`<label><input type="radio" name="proFiyat" value="${v}">${esc(t)}</label>`).join("");
+}
+function openPro(e){
+  if(e) e.preventDefault(); app.classList.remove("drawer");
+  proCiz(); $("proErr").textContent=""; $("proYorum").value=""; $("proSinav").value=""; $("proHaber").checked=false;
+  $("proHaberRow").hidden=!account; $("proHaberNot").hidden=!!account;
+  $("proDlg").showModal();
+  fetch("/api/pro/ozet").then(r=>r.ok?r.json():null).then(d=>{
+    if(!d||!d.ozellik) return; proSay=d.ozellik;
+    $("proList").querySelectorAll("input").forEach(i=>{ const n=proSay[i.value]; const l=i.closest("label"); let s=l.querySelector(".say"); if(n){ if(!s){ s=document.createElement("span"); s.className="say"; l.appendChild(s); } s.textContent=n+" kişi istedi"; } });
+  }).catch(()=>{});
+}
+$("proBtn").onclick=openPro;
+$("proCancel").onclick=()=>$("proDlg").close();
+$("proForm").onsubmit=async e=>{
+  e.preventDefault(); const err=$("proErr");
+  const ozellikler=[...$("proList").querySelectorAll("input:checked")].map(i=>i.value);
+  const f=$("proForm").querySelector("input[name=proFiyat]:checked");
+  const yorum=$("proYorum").value.trim();
+  if(!ozellikler.length&&!f&&!yorum){ err.textContent="En az bir özellik işaretle ya da fikrini yaz."; return; }
+  $("proSend").disabled=true;
+  try{
+    const r=await fetch("/api/pro/oy",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({ozellikler,fiyat:f?f.value:null,sinav:$("proSinav").value||null,yorum,haber:!!account&&$("proHaber").checked})});
+    const d=await r.json().catch(()=>({}));
+    if(!r.ok){ err.textContent=d.error==="limit"?"Bugün yeterince fikir gönderdin, teşekkürler! Yarın tekrar yazabilirsin.":"Gönderilemedi, biraz sonra tekrar dener misin?"; return; }
+    $("proDlg").close(); toast("Teşekkürler! Pro'yu senin fikirlerinle şekillendireceğiz. 💙");
+  }catch(_){ err.textContent="Bağlantıda bir sorun oldu."; }
+  finally{ $("proSend").disabled=false; }
 };
 /* =====================================================================
    NOT DEFTERİ: defterler → sayfalar; klavye + kalem (basınç, avuç reddi),

@@ -229,6 +229,21 @@ code{background:var(--panel2);padding:2px 6px;border-radius:6px}
       <div class="note" id="gRapor"></div>
     </section>
 
+    <section class="grow" style="background:linear-gradient(135deg,#2a210d,#0a1426 65%);border-color:#5a4a1f">
+      <h2>✨ NOVA Pro bekleme listesi <small>— kullanıcılar hangi özellikleri istiyor, ayda ne kadar öderdi</small></h2>
+      <div class="lrow">
+        <div class="lbox k-4"><b id="pToplam">0</b><span>fikir gönderen</span></div>
+        <div class="lbox k-23"><b id="pHaber">0</b><span>“çıkınca haber ver” diyen</span></div>
+        <div class="lbox"><b id="pOdeyen" style="color:#ffcf6b">0</b><span>para öderim diyen</span></div>
+        <div class="lbox"><b id="pOrt" style="color:#ffcf6b">–</b><span>ortalama fiyat (öderim diyenler)</span></div>
+      </div>
+      <div class="cols" style="margin-top:16px">
+        <div><h2 style="font-size:15px">⭐ En çok istenen özellikler</h2><div class="gl" id="pOzellik"></div></div>
+        <div><h2 style="font-size:15px">💸 Ayda ne kadar öderdi?</h2><div class="gl" id="pFiyat"></div><h2 style="font-size:15px;margin-top:14px">🎯 Hangi sınav?</h2><div class="gl" id="pSinav"></div></div>
+        <div><h2 style="font-size:15px">💬 Yorumlar</h2><div class="glist" id="pYorum"></div></div>
+      </div>
+    </section>
+
     <section class="grow" style="background:linear-gradient(135deg,#0d2a1d,#0a1426 65%);border-color:#1f5a3c">
       <h2>🌐 Kullanıcıların yayınladığı siteler <small>— şikâyet alanlar en üstte; 3 şikâyet alan site kendiliğinden askıya alınır</small></h2>
       <div class="lrow">
@@ -457,6 +472,28 @@ $("gDersEkle").onclick = () => { const v = $("gYeniDers").value.trim(); if (v.le
 loadGrow();
 setInterval(() => { if (document.visibilityState === "visible") loadGrow(); }, 30000);
 
+/* ---------- NOVA Pro bekleme listesi ---------- */
+const PRO_AD = { mesaj: "Çok daha fazla mesaj", hiz: "Güçlü yapay zekâ, hızlı cevap", soru_foto: "Soru fotoğrafı çözme", pdf_test: "Not/PDF'ten özet ve test", deneme: "Deneme analizi, zayıf konu", koc: "Kişisel çalışma koçu", holo: "Sınırsız Holo Mod", hafiza: "Daha fazla kalıcı hafıza" };
+const PRO_FIYAT_AD = { "0": "Ödemezdim", "49": "49 TL", "79": "79 TL", "99": "99 TL", "149": "149 TL ve üstü" };
+const PRO_SINAV_AD = { kpss: "KPSS", yks: "YKS", dgs: "DGS", ales: "ALES", lgs: "LGS", diger: "Başka sınav", yok: "Sınava hazırlanmıyor" };
+function proSatir(ad, n, max) { const w = max ? Math.round(n / max * 100) : 0; return `<div class="gi"><span>${esc(ad)}</span><b>${n}</b><span style="grid-column:1/-1;height:6px;border-radius:4px;background:#ffffff12;overflow:hidden"><i style="display:block;height:100%;width:${w}%;background:#ffcf6b"></i></span></div>`; }
+async function loadPro() {
+  let d; try { const r = await fetch("/api/pro/panel", { credentials: "same-origin", cache: "no-store" }); if (!r.ok) return; d = await r.json(); } catch { return; }
+  $("pToplam").textContent = d.toplam; $("pHaber").textContent = d.haber;
+  const fy = d.fiyat || {}; let odeyen = 0, topTL = 0;
+  for (const [v, n] of Object.entries(fy)) if (v !== "0") { odeyen += n; topTL += (+v) * n; }
+  $("pOdeyen").textContent = odeyen; $("pOrt").textContent = odeyen ? Math.round(topTL / odeyen) + " TL" : "–";
+  const oz = Object.entries(d.ozellik || {}).sort((a, b) => b[1] - a[1]), mo = Math.max(1, ...oz.map(x => x[1]));
+  $("pOzellik").innerHTML = d.toplam ? oz.map(([k, n]) => proSatir(PRO_AD[k] || k, n, mo)).join("") : `<div class="empty">Henüz fikir gelmedi</div>`;
+  const fl = Object.keys(PRO_FIYAT_AD).map(k => [k, fy[k] || 0]), mf = Math.max(1, ...fl.map(x => x[1]));
+  $("pFiyat").innerHTML = fl.some(x => x[1]) ? fl.map(([k, n]) => proSatir(PRO_FIYAT_AD[k], n, mf)).join("") : `<div class="empty">Henüz cevap yok</div>`;
+  const sn = d.sinav || [], ms = Math.max(1, ...sn.map(x => x.n));
+  $("pSinav").innerHTML = sn.length ? sn.map(x => proSatir(PRO_SINAV_AD[x.sinav] || x.sinav, x.n, ms)).join("") : `<div class="empty">Henüz cevap yok</div>`;
+  $("pYorum").innerHTML = d.yorumlar.length ? d.yorumlar.map(x => `<div class="qa"><div class="q">💬 ${esc(x.yorum)}</div><small style="color:var(--mute)">${x.fiyat ? esc(PRO_FIYAT_AD[x.fiyat] || x.fiyat) + " · " : ""}${x.sinav ? esc(PRO_SINAV_AD[x.sinav] || x.sinav) + " · " : ""}${ago(x.created)}</small></div>`).join("") : `<div class="empty">Henüz yorum yok</div>`;
+}
+loadPro();
+setInterval(() => { if (document.visibilityState === "visible") loadPro(); }, 60000);
+
 /* ---------- Yayınlanan siteler ---------- */
 const DURUM = { sikayet: "⚠️ şikâyetle askıda", yonetici: "⏸️ sen kapattın", onayli: "✅ sen onayladın" };
 async function loadSites() {
@@ -474,7 +511,7 @@ $("sSiteler").addEventListener("click", e => {
 loadSites();
 setInterval(() => { if (document.visibilityState === "visible") loadSites(); }, 60000);
 
-$("yenile").onclick = () => { load(); loadGrow(); loadSites(); };
+$("yenile").onclick = () => { load(); loadGrow(); loadPro(); loadSites(); };
 load();
 setInterval(() => { if (document.visibilityState === "visible") load(); }, 15000);
 </script>
